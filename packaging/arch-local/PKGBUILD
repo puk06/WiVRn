@@ -1,0 +1,138 @@
+# Maintainer: local build (not an official package)
+#
+# This PKGBUILD deliberately builds the *current working tree* instead of a
+# release tarball. Use ../../Update.sh to build and install it.
+
+pkgname=wivrn-local
+pkgrel=1
+pkgdesc="WiVRn server, dashboard and OpenXR runtime (locally built)"
+arch=('x86_64')
+url="https://github.com/WiVRn/WiVRn"
+license=('GPL-3.0-or-later')
+
+_pkgbuild_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+_repo_root="$(cd -- "${_pkgbuild_dir}/../.." && pwd)"
+
+# Derive a pacman-compatible version from git. The version compiled into the
+# binaries is computed by CMake from the same working tree (see GitVersion.cmake).
+_pkgver_from_git="$(git -C "$_repo_root" describe --tags --always --dirty 2>/dev/null || true)"
+_pkgver_from_git="${_pkgver_from_git#v}"
+_pkgver_from_git="${_pkgver_from_git//-/.}"
+_pkgver_from_git="${_pkgver_from_git//[^[:alnum:]._+]/.}"
+pkgver="${WIVRN_LOCAL_PKGVER:-${_pkgver_from_git:-0.0.0}}"
+unset -v _pkgver_from_git
+
+# Server + dashboard runtime dependencies, mirrored from the AUR wivrn-server
+# and wivrn-dashboard packages.
+depends=(
+	avahi
+	boost-libs
+	cairo
+	ffmpeg
+	glib2
+	glibc
+	hicolor-icon-theme
+	kcoreaddons
+	ki18n
+	kiconthemes
+	kirigami
+	kirigami-addons
+	libarchive
+	libbsd
+	libdrm
+	libgcc
+	libgl
+	libnotify
+	libpipewire
+	libpng
+	librsvg
+	libstdc++
+	libx11
+	libxcb
+	libxrandr
+	openssl
+	polkit
+	qcoro
+	qqc2-desktop-style
+	qt6-base
+	qt6-declarative
+	systemd-libs
+	vulkan-icd-loader
+	x264
+)
+
+makedepends=(
+	boost
+	cli11
+	cmake
+	eigen
+	extra-cmake-modules
+	gettext
+	git
+	glib2
+	glslang
+	libdrm
+	libxrandr
+	ninja
+	nlohmann-json
+	pkgconf
+	python
+	qt6-tools
+	spirv-tools
+	util-linux
+	vulkan-headers
+)
+
+provides=(
+	wivrn-server
+	wivrn-dashboard
+	openxr-runtime
+)
+conflicts=(
+	wivrn-server
+	wivrn-dashboard
+	wivrn-full-git
+	wivrn-multilib-git
+	lib32-wivrn-server
+)
+options=(!debug)
+
+install="${pkgname}.install"
+
+# No remote sources: build() below uses the checkout this file lives in.
+source=()
+
+build() {
+	cd -- "$_repo_root"
+
+	cmake -S . -B build-local -G Ninja \
+		-DCMAKE_BUILD_TYPE=RelWithDebInfo \
+		-DCMAKE_INSTALL_PREFIX=/usr \
+		-DWIVRN_BUILD_CLIENT=OFF \
+		-DWIVRN_BUILD_SERVER=ON \
+		-DWIVRN_BUILD_DASHBOARD=ON \
+		-DWIVRN_BUILD_WIVRNCTL=ON \
+		-DWIVRN_BUILD_DISSECTOR=OFF \
+		-DWIVRN_OPENXR_MANIFEST_TYPE=relative \
+		-DWIVRN_USE_VAAPI=ON \
+		-DWIVRN_USE_X264=ON \
+		-DWIVRN_USE_NVENC=ON \
+		-DWIVRN_USE_VULKAN_ENCODE=ON \
+		-DOVR_COMPAT_SEARCH_PATH=/opt/xrizer:/opt/opencomposite:/opt/VapoR \
+		-DWIVRN_FEATURE_STEAMVR_LIGHTHOUSE=ON \
+		-Wno-dev
+
+	cmake --build build-local
+}
+
+package() {
+	cd -- "$_repo_root"
+
+	DESTDIR="$pkgdir" cmake --install build-local
+
+	# Allow OpenXR to be imported when the server is launched from inside the
+	# Steam Linux Runtime (Pressure Vessel). This matches the AUR package.
+	install -d "$pkgdir/usr/lib/environment.d"
+	printf '%s\n' 'PRESSURE_VESSEL_IMPORT_OPENXR_1_RUNTIMES=1' \
+		> "$pkgdir/usr/lib/environment.d/wivrn.conf"
+}
