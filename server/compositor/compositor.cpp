@@ -305,22 +305,22 @@ xrt_result_t compositor::layer_commit(xrt_graphics_sync_handle_t sync_handle)
 	// An overlay can be the focused client, in which case Monado may report
 	// OPAQUE as the system blend mode.  Force alpha blending when a chroma
 	// key is active so the client enables passthrough.
-	bool chroma_key_alpha_blend = false;
+	bool has_chroma_key = false;
 	for (uint32_t layer_index = 0; layer_index < layer_accum.layer_count; ++layer_index)
 	{
 		const auto & layer = layer_accum.layers[layer_index];
 		if (layer.data.type == XRT_LAYER_PROJECTION and layer.data.proj.chroma_key.curve > 0.0f)
 		{
-			chroma_key_alpha_blend = true;
+			has_chroma_key = true;
 			break;
 		}
 		if (layer.data.type == XRT_LAYER_PROJECTION_DEPTH and layer.data.depth.chroma_key.curve > 0.0f)
 		{
-			chroma_key_alpha_blend = true;
+			has_chroma_key = true;
 			break;
 		}
 	}
-	if (chroma_key_alpha_blend)
+	if (has_chroma_key)
 		layer_accum.data.env_blend_mode = XRT_BLEND_MODE_ALPHA_BLEND;
 
 	auto & view_info = images[i].view_info;
@@ -351,16 +351,9 @@ xrt_result_t compositor::layer_commit(xrt_graphics_sync_handle_t sync_handle)
 	    (layer_accum.layers[0].data.type == XRT_LAYER_PROJECTION or
 	     layer_accum.layers[0].data.type == XRT_LAYER_PROJECTION_DEPTH);
 
-	const bool chroma_key_active =
-	    single_projection_layer and
-	    ((layer_accum.layers[0].data.type == XRT_LAYER_PROJECTION and
-	      layer_accum.layers[0].data.proj.chroma_key.curve > 0.0f) or
-	     (layer_accum.layers[0].data.type == XRT_LAYER_PROJECTION_DEPTH and
-	      layer_accum.layers[0].data.depth.chroma_key.curve > 0.0f));
-
 	// The fast path bypasses the layer squasher, which is where chroma
 	// keying is applied.  Fall back to the squasher when it is enabled.
-	if (single_projection_layer and not chroma_key_active)
+	if (single_projection_layer and not has_chroma_key)
 	{
 		const auto & layer = layer_accum.layers[0];
 		for (int view = 0; view < 2; ++view)
