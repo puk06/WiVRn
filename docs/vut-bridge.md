@@ -123,6 +123,30 @@ commands (`Pairing`, `Unpair`, `Restart`, `PowerOff`, `Setup`) are never issued.
 6. The device remains registered across disconnects and is marked disabled
    while no data is available.
 
+## Bridge server
+
+The optional `wivrn-vut-bridge` executable starts the HTC SDK tracker server
+without VIVE Hub:
+
+```sh
+wivrn-vut-bridge
+```
+
+Close VIVE Hub first. The helper creates `/tmp/vive_tracker.sock`, which WiVRn
+reads. It links HTC's `libultimate-tracker.so`; `wivrn-server` does not. The
+library is installed to `/usr/lib/wivrn` for local packages and is not
+redistributed by WiVRn itself.
+
+The helper is built with:
+
+```sh
+cmake -S . -B build -DWIVRN_BUILD_VUT_BRIDGE=ON \
+    -DULTIMATE_TRACKER_SDK_DIR=/path/to/vive-ultimate-tracker-sdk
+```
+
+Without this helper, the SDK's `demo/tracker_demo` can be used as the server
+for development.
+
 ## Runtime behavior
 
 - SDK timestamps are Unix epoch microseconds. WiVRn converts them to the local
