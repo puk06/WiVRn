@@ -1,0 +1,14 @@
+[Unit]
+Description=WiVRn VIVE Ultimate Tracker bridge
+Documentation=https://github.com/WiVRn/WiVRn
+# Keep retrying if the tracker dongle is not ready yet at login.
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/wivrn-vut-bridge
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=default.target

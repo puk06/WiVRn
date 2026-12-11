@@ -145,6 +145,35 @@ no permission and is always available. Only the digested controller state is for
 (buttons, two sticks, analog triggers and a d-pad), so device specific features such as gyro,
 adaptive triggers or the touchpad are not available.
 
+## `vut-trackers`
+Default value: `0` (disabled)
+
+Number of VIVE Ultimate Tracker slots to expose as generic trackers. The SDK
+supports at most 5 trackers. A tracker is only reported as tracked while poses
+are being received.
+
+This requires a running VIVE Ultimate Tracker SDK tracker server, see
+[the VIVE Ultimate Tracker bridge notes](./vut-bridge.md). The HTC SDK is not
+linked into WiVRn; it is used by a separate tracker server process. Use MoToC
+to align the tracker map with the play space.
+
+The `WIVRN_VUT_TRACKERS` environment variable overrides this value.
+
+### Example
+```json
+{
+	"vut-trackers": 5
+}
+```
+
+## `vut-socket`
+Default value: `/tmp/vive_tracker.sock`
+
+Unix socket used to read poses from the VIVE Ultimate Tracker SDK tracker
+server.
+
+The `WIVRN_VUT_SOCKET` environment variable overrides this value.
+
 ## `debug-gui`
 Default value: `false`
 

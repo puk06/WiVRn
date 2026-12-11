@@ -60,6 +60,9 @@ struct configuration
 	std::optional<int64_t> lh_max_extrapolation;
 	std::optional<float> lh_stick_deadzone;
 	bool hid_forwarding = false;
+	// Number of VIVE Ultimate Tracker slots to expose. 0 disables the feature.
+	int vut_trackers = 0;
+	std::string vut_socket = "/tmp/vive_tracker.sock";
 	bool tcp_only = false;
 	int port = wivrn::default_port;
 	std::string hostname = wivrn::hostname();
