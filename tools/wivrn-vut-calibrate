@@ -1,0 +1,239 @@
+#!/usr/bin/env bash
+#
+# WiVRn VIVE Ultimate Tracker calibration helper.
+#
+# Wraps MoToC (Monado Tracking Origin Calibrator) to calibrate the dedicated
+# "VIVE Ultimate Tracker" tracking origin against a WiVRn controller or HMD.
+#
+# This script does not link against the HTC SDK. It only reads OpenXR poses and
+# adjusts the tracker tracking origin through MoToC/libmonado.
+
+set -euo pipefail
+
+prog="$(basename -- "$0")"
+
+usage() {
+	cat <<EOF
+Usage: $prog [OPTIONS]
+
+Calibrate the VIVE Ultimate Tracker tracking origin with MoToC.
+Hold the selected controller (or HMD) and tracker together and move them in
+figure eights while the calibration runs.
+
+Options:
+  --controller <left|right|NAME>  Source device (default: left, fallback right)
+  --tracker <N|vut-N|NAME>        Tracker to hold (prompts if multiple)
+  --samples <N>                   Samples to collect (MoToC default: 500)
+  --profile <NAME>                MoToC profile name (default: last)
+  --maintain                      Keep adjusting the offset after calibration
+                                  (use only if the tracker stays attached)
+  --reset                         Reset the tracker origin before calibrating
+  --delay <SECONDS>               Wait before collecting samples (default: 5)
+  --continue                      Re-apply the last saved calibration and exit
+  --tui                           Open the MoToC interactive UI
+  --list                          List tracking origins and devices
+  -h, --help                      Show this help
+
+Environment:
+  MOTOC          Path to the motoc executable (default: search PATH)
+  LIBMONADO_PATH Path to libmonado_wivrn.so (default: auto)
+
+Examples:
+  $prog
+  $prog --tracker vut-3
+  $prog --controller right --tracker vut-4
+  $prog --reset --tracker vut-3
+  $prog --continue
+  $prog --tui
+EOF
+}
+
+die() {
+	echo "$prog: $*" >&2
+	exit 1
+}
+
+find_motoc() {
+	if [[ -n ${MOTOC:-} ]]; then
+		[[ -x $MOTOC ]] || die "MOTOC=$MOTOC is not executable"
+		printf '%s\n' "$MOTOC"
+		return
+	fi
+
+	local candidate
+	for candidate in \
+		"$(command -v motoc 2>/dev/null || true)" \
+		"$HOME/.local/bin/motoc" \
+		"$HOME/.cargo/bin/motoc"; do
+		if [[ -n $candidate && -x $candidate ]]; then
+			printf '%s\n' "$candidate"
+			return
+		fi
+	done
+
+	cat >&2 <<EOF
+$prog: motoc was not found.
+
+Install MoToC first (no root required with cargo):
+  cargo install motoc
+
+On Arch, the AUR package motoc-git is also available.
+EOF
+	exit 1
+}
+
+motoc="$(find_motoc)"
+
+if [[ -z ${LIBMONADO_PATH:-} && -f /usr/lib/wivrn/libmonado_wivrn.so ]]; then
+	export LIBMONADO_PATH=/usr/lib/wivrn/libmonado_wivrn.so
+fi
+
+controller="left"
+tracker_arg=""
+samples=""
+profile=""
+maintain=0
+reset=0
+delay=5
+mode="calibrate"
+
+while (($#)); do
+	case "$1" in
+		--controller)
+			[[ $# -ge 2 ]] || die "--controller needs a value"
+			controller="$2"
+			shift 2
+			;;
+		--tracker)
+			[[ $# -ge 2 ]] || die "--tracker needs a value"
+			tracker_arg="$2"
+			shift 2
+			;;
+		--samples)
+			[[ $# -ge 2 ]] || die "--samples needs a value"
+			samples="$2"
+			shift 2
+			;;
+		--profile)
+			[[ $# -ge 2 ]] || die "--profile needs a value"
+			profile="$2"
+			shift 2
+			;;
+		--maintain)
+			maintain=1
+			shift
+			;;
+		--reset)
+			reset=1
+			shift
+			;;
+		--delay)
+			[[ $# -ge 2 ]] || die "--delay needs a value"
+			delay="$2"
+			shift 2
+			;;
+		--continue)
+			mode="continue"
+			shift
+			;;
+		--tui)
+			mode="tui"
+			shift
+			;;
+		--list)
+			mode="list"
+			shift
+			;;
+		-h | --help)
+			usage
+			exit 0
+			;;
+		*)
+			die "unknown option: $1 (try --help)"
+			;;
+	esac
+done
+
+case "$mode" in
+	tui)
+		exec "$motoc" tui
+		;;
+	continue)
+		exec "$motoc" continue
+		;;
+	list)
+		exec "$motoc" show
+		;;
+esac
+
+show="$("$motoc" show 2>&1)" || {
+	printf '%s\n' "$show" >&2
+	die "could not query MoToC. Is WiVRn running?"
+}
+
+origin_id="$(sed -n 's/^\[\([0-9][0-9]*\)\] VIVE Ultimate Tracker$/\1/p' <<<"$show" | head -n1)"
+[[ -n $origin_id ]] || die "the VIVE Ultimate Tracker origin was not found; is 'vut-trackers' enabled?"
+
+mapfile -t tracker_serials < <(grep -o '"vut-[0-9][0-9]*"' <<<"$show" | tr -d '"' | sort -u)
+((${#tracker_serials[@]} > 0)) || die "no VIVE Ultimate Tracker devices were found"
+
+controller_name() {
+	case "$1" in
+		left | Left | LEFT) printf '%s\n' "WiVRn left controller" ;;
+		right | Right | RIGHT) printf '%s\n' "WiVRn right controller" ;;
+		hmd | HMD | head) printf '%s\n' "WiVRn HMD" ;;
+		*) printf '%s\n' "$1" ;;
+	esac
+}
+
+src="$(controller_name "$controller")"
+
+normalize_tracker() {
+	case "$1" in
+		[0-9] | [0-9][0-9]) printf 'vut-%s\n' "$1" ;;
+		vut-*) printf '%s\n' "$1" ;;
+		*) printf '%s\n' "$1" ;;
+	esac
+}
+
+if [[ -n $tracker_arg ]]; then
+	dst="$(normalize_tracker "$tracker_arg")"
+elif ((${#tracker_serials[@]} == 1)); then
+	dst="${tracker_serials[0]}"
+else
+	echo "Available trackers:" >&2
+	printf '  %s\n' "${tracker_serials[@]}" >&2
+	if [[ -t 0 ]]; then
+		read -r -p "Tracker to hold [${tracker_serials[0]}]: " answer
+		dst="$(normalize_tracker "${answer:-${tracker_serials[0]}}")"
+	else
+		dst="${tracker_serials[0]}"
+	fi
+fi
+
+command=("$motoc" calibrate --src "$src" --dst "$dst")
+((maintain)) && command+=(--continue)
+[[ -n $samples ]] && command+=(--samples "$samples")
+[[ -n $profile ]] && command+=(--profile "$profile")
+
+if ((reset)); then
+	echo "Resetting VIVE Ultimate Tracker origin $origin_id..."
+	"$motoc" reset "$origin_id"
+fi
+
+cat <<EOF
+Source:  $src
+Tracker: $dst
+
+Hold the source device and the tracker firmly together from the start of the
+calibration. Draw figure eights and move slowly until it finishes.
+Starting in ${delay}s...
+EOF
+
+sleep "$delay"
+"${command[@]}"
+
+echo
+echo "Calibration finished."
+echo "To re-apply the saved calibration after restarting WiVRn:"
+echo "  $prog --continue"

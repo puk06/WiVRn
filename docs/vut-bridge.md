@@ -153,5 +153,36 @@ The calibration is stored by MoToC, not by WiVRn. Without `motoc continue` (or
 a running continuous calibration), the VUT origin starts at identity and the
 tracker poses are in the raw map frame.
 
+### Calibration helper
+
+The server package installs `wivrn-vut-calibrate`, a small wrapper around
+MoToC:
+
+```sh
+wivrn-vut-calibrate --tracker vut-3
+```
+
+The wrapper lists the `VIVE Ultimate Tracker` origin and its devices. If
+several trackers are present it asks which one will be held. Hold that tracker
+together with the selected controller and draw figure eights while it samples.
+
+Useful options:
+
+- `--controller right` selects the right controller (default: left).
+- `--reset` resets the tracker origin before calibrating.
+- `--maintain` keeps adjusting the offset after calibration; use it only when
+  the tracker stays firmly attached to the controller or HMD.
+- `--continue` re-applies the last saved calibration after a WiVRn restart.
+- `--tui` opens the MoToC terminal UI instead of the command-line flow.
+
+MoToC must be installed separately:
+
+```sh
+cargo install motoc
+```
+
+On Arch, the AUR package `motoc-git` is also available. The helper does not
+install MoToC automatically and does not require root.
+
 The feature is opt-in through the server configuration so that a stock WiVRn
 does not advertise phantom trackers.
