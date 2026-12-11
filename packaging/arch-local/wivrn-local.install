@@ -1,0 +1,8 @@
+post_install() {
+	echo ">>> WiVRn (local build) installed."
+	echo ">>> Log out and back in (or reboot) before using it with Steam/OpenXR games."
+}
+
+post_upgrade() {
+	post_install
+}
