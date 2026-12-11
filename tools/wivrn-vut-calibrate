@@ -235,5 +235,25 @@ sleep "$delay"
 
 echo
 echo "Calibration finished."
-echo "To re-apply the saved calibration after restarting WiVRn:"
+
+motoc_config="${XDG_CONFIG_HOME:-$HOME/.config}/motoc"
+wivrn_config="${XDG_CONFIG_HOME:-$HOME/.config}/wivrn"
+motoc_file="$motoc_config/${profile:-last}.json"
+
+if ((maintain)); then
+	echo "Continuous calibration is active; WiVRn auto-apply was not updated."
+elif [[ -f $motoc_file ]] &&
+	grep -q '"offset_type":"TrackingOrigin"' "$motoc_file" &&
+	grep -q '"dst":"VIVE Ultimate Tracker"' "$motoc_file"; then
+	mkdir -p "$wivrn_config"
+	cp "$motoc_file" "$wivrn_config/vut-calibration.json"
+	echo "Saved WiVRn auto-apply calibration:"
+	echo "  $wivrn_config/vut-calibration.json"
+else
+	echo "Warning: no tracking-origin calibration was found to save for WiVRn."
+	echo "The offset is still applied to the running server."
+fi
+
+echo
+echo "To re-apply the saved calibration manually:"
 echo "  $prog --continue"

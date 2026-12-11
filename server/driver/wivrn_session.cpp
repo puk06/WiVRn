@@ -30,6 +30,7 @@
 #include "utils/method.h"
 #include "utils/scoped_lock.h"
 #include "utils/wivrn_trace.h"
+#include "utils/xdg_base_directory.h"
 
 #include "audio/audio_setup.h"
 #include "wivrn_android_face_tracker.h"
@@ -47,17 +48,22 @@
 #include "b_body_tracker.h"
 #include "b_hand_tracker.h"
 #include "b_system.h"
+#include "math/m_api.h"
 #include "target_builder_helpers.h"
 #include "util/u_logging.h"
 #include "xrt/xrt_defines.h"
 #include "xrt/xrt_device.h"
 #include "xrt/xrt_session.h"
+#include "xrt/xrt_space.h"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstdlib>
+#include <fstream>
 #include <magic_enum.hpp>
 #include <multi/comp_multi_interface.h>
+#include <nlohmann/json.hpp>
 #include <stdexcept>
 #include <string.h>
 #include <utility>
@@ -344,6 +350,73 @@ wivrn_session::~wivrn_session()
 	connection->shutdown();
 }
 
+void wivrn_session::apply_vut_calibration()
+{
+	if (not vut_source)
+		return;
+
+	auto path = xdg_config_home() / "wivrn" / "vut-calibration.json";
+	std::ifstream file(path);
+	if (not file)
+	{
+		U_LOG_I("No VIVE Ultimate Tracker calibration at %s", path.c_str());
+		return;
+	}
+
+	try
+	{
+		auto json = nlohmann::json::parse(file);
+		if (json.value("offset_type", std::string{}) != "TrackingOrigin" or
+		    json.value("dst", std::string{}) != "VIVE Ultimate Tracker")
+		{
+			U_LOG_W("Ignoring VIVE Ultimate Tracker calibration with unexpected contents: %s", path.c_str());
+			return;
+		}
+
+		auto basis = json.at("offset").at("basis").get<std::array<float, 9>>();
+		auto origin = json.at("offset").at("origin").get<std::array<float, 3>>();
+
+		// MoToC serializes the nalgebra rotation matrix in column-major
+		// order; xrt_matrix_3x3 and math_quat_from_matrix_3x3 expect
+		// row-major.
+		xrt_matrix_3x3 matrix{{
+		        basis[0],
+		        basis[3],
+		        basis[6],
+		        basis[1],
+		        basis[4],
+		        basis[7],
+		        basis[2],
+		        basis[5],
+		        basis[8],
+		}};
+		xrt_quat orientation;
+		math_quat_from_matrix_3x3(&matrix, &orientation);
+
+		xrt_pose saved{
+		        .orientation = orientation,
+		        .position = {origin[0], origin[1], origin[2]},
+		};
+
+		xrt_pose source_offset = XRT_POSE_IDENTITY;
+		auto * hmd_origin = static_cast<xrt_device &>(hmd).tracking_origin;
+		xrt_space_overseer_get_tracking_origin_offset(space_overseer, hmd_origin, &source_offset);
+
+		xrt_pose offset;
+		math_pose_transform(&saved, &source_offset, &offset);
+
+		auto result = xrt_space_overseer_set_tracking_origin_offset(space_overseer, &vut_origin, &offset);
+		if (result != XRT_SUCCESS)
+			U_LOG_W("Failed to apply VIVE Ultimate Tracker calibration: %s", u_str_xrt_result(result));
+		else
+			U_LOG_I("Applied VIVE Ultimate Tracker calibration from %s", path.c_str());
+	}
+	catch (const std::exception & e)
+	{
+		U_LOG_W("Invalid VIVE Ultimate Tracker calibration %s: %s", path.c_str(), e.what());
+	}
+}
+
 xrt_result_t wivrn::wivrn_session::create_session(std::unique_ptr<wivrn_connection> connection,
                                                   b_system & system,
                                                   xrt_system_devices ** out_xsysd,
@@ -390,6 +463,8 @@ xrt_result_t wivrn::wivrn_session::create_session(std::unique_ptr<wivrn_connecti
 	        false,
 	        out_xspovrs);
 	self->space_overseer = *out_xspovrs;
+
+	self->apply_vut_calibration();
 
 	if (self->eye_tracker)
 	{

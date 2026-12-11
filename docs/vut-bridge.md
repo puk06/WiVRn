@@ -123,6 +123,18 @@ commands (`Pairing`, `Unpair`, `Restart`, `PowerOff`, `Setup`) are never issued.
 6. The device remains registered across disconnects and is marked disabled
    while no data is available.
 
+## Runtime behavior
+
+- SDK timestamps are Unix epoch microseconds. WiVRn converts them to the local
+  monotonic `XrTime` domain and refreshes the epoch-to-monotonic offset
+  periodically so a system clock adjustment does not break tracking.
+- A tracker that stops receiving updates for one second is marked disabled.
+  It becomes active again at the next valid update.
+- If the tracker IPC server disconnects, all VUT devices are disabled and the
+  reader reconnects automatically. A restarted tracker server re-populates the
+  devices with `Add` events and poses.
+- A saved one-shot calibration is re-applied when a new WiVRn session starts.
+
 ## Calibration with MoToC
 
 The tracker map has its own origin. Use
@@ -149,9 +161,12 @@ For a later session, re-apply the saved calibration with:
 motoc continue
 ```
 
-The calibration is stored by MoToC, not by WiVRn. Without `motoc continue` (or
-a running continuous calibration), the VUT origin starts at identity and the
-tracker poses are in the raw map frame.
+MoToC stores the calibration. For a one-shot tracking-origin calibration, the
+`wivrn-vut-calibrate` helper also copies it to
+`$XDG_CONFIG_HOME/wivrn/vut-calibration.json`; WiVRn applies that offset to the
+VUT origin when a session starts. Without a saved calibration (or a running
+continuous calibration), the VUT origin starts at identity and the tracker
+poses are in the raw map frame.
 
 ### Calibration helper
 

@@ -39,6 +39,7 @@ class wivrn_vut_tracker : public xrt_device
 	xrt_input pose_input;
 	uint32_t index;
 	std::atomic_bool enabled = false;
+	std::atomic<XrTime> last_update_ns = 0;
 
 public:
 	using base_t = xrt_device;
@@ -49,6 +50,11 @@ public:
 
 	void update(const vut::update_event & update, XrTime timestamp);
 	void set_enabled(bool enabled);
+	bool stale(XrTime now, XrTime timeout) const;
+	uint32_t id() const
+	{
+		return index;
+	}
 };
 
 // Reads poses from a VIVE Ultimate Tracker SDK tracker server and feeds the

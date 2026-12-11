@@ -226,6 +226,7 @@ void wivrn_vut_tracker::update(const vut::update_event & update, XrTime timestam
 		U_LOG_I("VIVE Ultimate Tracker %u: first pose received (state %u)", index, update.state);
 
 	poses.update_tracking(timestamp, timestamp, relation, clock_offset{.b = 0, .stable = true});
+	last_update_ns = timestamp;
 	enabled = true;
 }
 
@@ -235,7 +236,19 @@ void wivrn_vut_tracker::set_enabled(bool value)
 		return;
 
 	if (not value)
+	{
+		last_update_ns = 0;
 		poses.reset();
+	}
+}
+
+bool wivrn_vut_tracker::stale(XrTime now, XrTime timeout) const
+{
+	if (not enabled)
+		return false;
+
+	XrTime last = last_update_ns;
+	return last != 0 and now - last > timeout;
 }
 
 wivrn_vut_source::wivrn_vut_source(std::string socket_path, std::vector<wivrn_vut_tracker *> trackers) :
@@ -267,12 +280,41 @@ XrTime wivrn_vut_source::timestamp(int64_t timestamp_us, XrTime now) const
 
 void wivrn_vut_source::run(std::stop_token stop)
 {
+	constexpr XrTime stale_timeout = 1'000'000'000;
+	constexpr XrTime sweep_interval = 500'000'000;
+	constexpr XrTime clock_interval = 10'000'000'000;
+
 	vut::ipc_client client(socket_path);
 	bool unavailable_logged = false;
 
 	auto disable_all = [this] {
 		for (auto * tracker: trackers)
 			tracker->set_enabled(false);
+	};
+
+	XrTime last_sweep = os_monotonic_get_ns();
+	XrTime last_clock_update = last_sweep;
+
+	auto periodic = [&](XrTime now) {
+		if (now - last_clock_update >= clock_interval)
+		{
+			// Re-read the wall clock offset so a system clock adjustment does
+			// not leave the tracker timestamps in the wrong domain.
+			realtime_to_monotonic_ns = realtime_to_monotonic_offset();
+			last_clock_update = now;
+		}
+
+		if (now - last_sweep < sweep_interval)
+			return;
+		last_sweep = now;
+
+		for (auto * tracker: trackers)
+		{
+			if (not tracker->stale(now, stale_timeout))
+				continue;
+			U_LOG_W("VIVE Ultimate Tracker %u: pose timeout", tracker->id());
+			tracker->set_enabled(false);
+		}
 	};
 
 	while (not stop.stop_requested())
@@ -287,16 +329,21 @@ void wivrn_vut_source::run(std::stop_token stop)
 
 			for (int i = 0; i < 10 and not stop.stop_requested(); ++i)
 				std::this_thread::sleep_for(std::chrono::milliseconds(50));
+			periodic(os_monotonic_get_ns());
 			continue;
 		}
 
 		U_LOG_I("VIVE Ultimate Tracker: connected to %s", socket_path.c_str());
 		unavailable_logged = false;
+		last_sweep = os_monotonic_get_ns();
+		last_clock_update = last_sweep;
 
 		while (not stop.stop_requested())
 		{
 			vut::event event;
 			auto result = client.read(event, 100);
+
+			periodic(os_monotonic_get_ns());
 
 			if (result == vut::ipc_client::read_result::timeout)
 				continue;
