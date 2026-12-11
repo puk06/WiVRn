@@ -106,6 +106,7 @@ class wivrn_session : public xrt_system_devices
 	std::optional<wivrn_htc_face_tracker> htc_face_tracker;
 	std::optional<wivrn_body_tracker> body_tracker;
 	beman::inplace_vector::inplace_vector<wivrn_generic_tracker, from_headset::htc_body::max_tracked_poses> generic_trackers;
+	xrt_tracking_origin vut_origin{};
 	std::vector<std::unique_ptr<wivrn_vut_tracker>> vut_trackers;
 	std::unique_ptr<wivrn_vut_source> vut_source;
 	std::optional<wivrn_uinput> uinput_handler;

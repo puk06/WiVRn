@@ -94,13 +94,13 @@ int64_t realtime_to_monotonic_offset()
 }
 } // namespace
 
-wivrn_vut_tracker::wivrn_vut_tracker(uint32_t index, xrt_device * hmd) :
+wivrn_vut_tracker::wivrn_vut_tracker(uint32_t index, xrt_tracking_origin * origin) :
         xrt_device{
                 .id = u_device_id_generate(),
                 .name = XRT_DEVICE_VIVE_TRACKER,
                 .device_type = XRT_DEVICE_TYPE_GENERIC_TRACKER,
                 .hmd = nullptr,
-                .tracking_origin = hmd->tracking_origin,
+                .tracking_origin = origin,
                 .supported = {
                         .orientation_tracking = true,
                         .position_tracking = true,

@@ -117,10 +117,41 @@ commands (`Pairing`, `Unpair`, `Restart`, `PowerOff`, `Setup`) are never issued.
 3. SDK timestamps are converted to the local monotonic `XrTime` domain.
 4. SDK coordinates are converted from the Isaac Sim convention to OpenXR
    (X right, Y up, -Z forward).
-5. Tracker poses initially share the HMD tracking origin. A later stage adds a
-   dedicated tracker origin and motion-to-controller (MoToC) alignment.
+5. All VUT devices use a dedicated `xrt_tracking_origin` named
+   `VIVE Ultimate Tracker`. This lets MoToC adjust the tracker map origin
+   without moving the headset or controller origins.
 6. The device remains registered across disconnects and is marked disabled
    while no data is available.
+
+## Calibration with MoToC
+
+The tracker map has its own origin. Use
+[MoToC](https://github.com/galister/motoc) to align it with the WiVRn play
+space:
+
+```sh
+motoc calibrate --src "WiVRn HMD" --dst "vut-3"
+```
+
+Hold the selected tracker firmly against the headset and move slowly until
+calibration finishes. The tracker serial is shown by `motoc show` under the
+`VIVE Ultimate Tracker` origin.
+
+If the same tracker stays attached to the headset, continuous mode can be used:
+
+```sh
+motoc calibrate --continue --src "WiVRn HMD" --dst "vut-3"
+```
+
+For a later session, re-apply the saved calibration with:
+
+```sh
+motoc continue
+```
+
+The calibration is stored by MoToC, not by WiVRn. Without `motoc continue` (or
+a running continuous calibration), the VUT origin starts at identity and the
+tracker poses are in the raw map frame.
 
 The feature is opt-in through the server configuration so that a stock WiVRn
 does not advertise phantom trackers.

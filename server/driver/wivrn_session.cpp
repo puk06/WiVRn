@@ -39,9 +39,9 @@
 #include "wivrn_fb_face2_tracker.h"
 #include "wivrn_generic_tracker.h"
 #include "wivrn_htc_face_tracker.h"
-#include "wivrn_vut_tracker.h"
 #include "wivrn_ipc.h"
 #include "wivrn_packets.h"
+#include "wivrn_vut_tracker.h"
 #include "xr/to_string.h"
 
 #include "b_body_tracker.h"
@@ -269,13 +269,17 @@ wivrn::wivrn_session::wivrn_session(std::unique_ptr<wivrn_connection> connection
 
 		U_LOG_I("Creating %d VIVE Ultimate Trackers (socket %s)", vut_tracker_count, vut_socket.c_str());
 
+		strlcpy(vut_origin.name, "VIVE Ultimate Tracker", std::size(vut_origin.name));
+		vut_origin.type = XRT_TRACKING_TYPE_OTHER;
+		vut_origin.initial_offset = XRT_POSE_IDENTITY;
+
 		std::vector<wivrn_vut_tracker *> vut_tracker_ptrs;
 		vut_tracker_ptrs.reserve(vut_tracker_count);
 		vut_trackers.reserve(vut_tracker_count);
 
 		for (int i = 0; i < vut_tracker_count; ++i)
 		{
-			auto & tracker = vut_trackers.emplace_back(std::make_unique<wivrn_vut_tracker>(i, &hmd));
+			auto & tracker = vut_trackers.emplace_back(std::make_unique<wivrn_vut_tracker>(i, &vut_origin));
 			static_xdevs[static_xdev_count++] = tracker.get();
 			vut_tracker_ptrs.push_back(tracker.get());
 		}

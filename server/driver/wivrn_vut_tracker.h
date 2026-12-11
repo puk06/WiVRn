@@ -22,6 +22,7 @@
 #include "vut_ipc.h"
 
 #include "xrt/xrt_device.h"
+#include "xrt/xrt_tracking.h"
 
 #include <atomic>
 #include <memory>
@@ -41,7 +42,7 @@ class wivrn_vut_tracker : public xrt_device
 
 public:
 	using base_t = xrt_device;
-	wivrn_vut_tracker(uint32_t index, xrt_device * hmd);
+	wivrn_vut_tracker(uint32_t index, xrt_tracking_origin * origin);
 
 	xrt_result_t update_inputs();
 	xrt_result_t get_tracked_pose(xrt_input_name name, int64_t at_timestamp_ns, xrt_space_relation * out_relation);

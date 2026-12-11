@@ -154,7 +154,8 @@ are being received.
 
 This requires a running VIVE Ultimate Tracker SDK tracker server, see
 [the VIVE Ultimate Tracker bridge notes](./vut-bridge.md). The HTC SDK is not
-linked into WiVRn; it is used by a separate tracker server process.
+linked into WiVRn; it is used by a separate tracker server process. Use MoToC
+to align the tracker map with the play space.
 
 The `WIVRN_VUT_TRACKERS` environment variable overrides this value.
 
