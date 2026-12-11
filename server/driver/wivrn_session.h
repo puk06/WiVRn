@@ -45,6 +45,7 @@
 #include <mutex>
 #include <optional>
 #include <thread>
+#include <vector>
 
 struct b_system;
 struct ipc_server;
@@ -60,6 +61,8 @@ class wivrn_fb_face2_tracker;
 class wivrn_htc_face_tracker;
 class wivrn_body_tracker;
 class wivrn_generic_tracker;
+class wivrn_vut_tracker;
+class wivrn_vut_source;
 struct audio_device;
 
 class wivrn_session : public xrt_system_devices
@@ -103,6 +106,8 @@ class wivrn_session : public xrt_system_devices
 	std::optional<wivrn_htc_face_tracker> htc_face_tracker;
 	std::optional<wivrn_body_tracker> body_tracker;
 	beman::inplace_vector::inplace_vector<wivrn_generic_tracker, from_headset::htc_body::max_tracked_poses> generic_trackers;
+	std::vector<std::unique_ptr<wivrn_vut_tracker>> vut_trackers;
+	std::unique_ptr<wivrn_vut_source> vut_source;
 	std::optional<wivrn_uinput> uinput_handler;
 	bool gamepad_connected = false; // network thread only
 

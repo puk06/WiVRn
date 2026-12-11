@@ -136,6 +136,8 @@ if (WIVRN_BUILD_SERVER)
 			driver/wivrn_fb_face2_tracker.cpp
 			driver/wivrn_htc_face_tracker.cpp
 			driver/wivrn_generic_tracker.cpp
+			driver/wivrn_vut_tracker.cpp
+			driver/vut_ipc.cpp
 			driver/wivrn_uinput.cpp
 			driver/wivrn_session.cpp
 			driver/wivrn_connection.cpp

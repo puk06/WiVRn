@@ -39,6 +39,7 @@
 #include "wivrn_fb_face2_tracker.h"
 #include "wivrn_generic_tracker.h"
 #include "wivrn_htc_face_tracker.h"
+#include "wivrn_vut_tracker.h"
 #include "wivrn_ipc.h"
 #include "wivrn_packets.h"
 #include "xr/to_string.h"
@@ -54,6 +55,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdlib>
 #include <magic_enum.hpp>
 #include <multi/comp_multi_interface.h>
 #include <stdexcept>
@@ -246,6 +248,41 @@ wivrn::wivrn_session::wivrn_session(std::unique_ptr<wivrn_connection> connection
 		}
 	}
 
+	int vut_tracker_count = conf.vut_trackers;
+	if (const char * env = std::getenv("WIVRN_VUT_TRACKERS"))
+		vut_tracker_count = std::atoi(env);
+	vut_tracker_count = std::clamp(vut_tracker_count, 0, int(vut::max_trackers));
+
+	if (vut_tracker_count > 0)
+	{
+		if (vut_tracker_count + int(static_xdev_count) > int(std::size(static_xdevs)))
+		{
+			U_LOG_W("Too many VIVE Ultimate Trackers: %d, only %lu will be active",
+			        vut_tracker_count,
+			        std::size(static_xdevs) - static_xdev_count);
+			vut_tracker_count = std::size(static_xdevs) - static_xdev_count;
+		}
+
+		std::string vut_socket = conf.vut_socket;
+		if (const char * env = std::getenv("WIVRN_VUT_SOCKET"))
+			vut_socket = env;
+
+		U_LOG_I("Creating %d VIVE Ultimate Trackers (socket %s)", vut_tracker_count, vut_socket.c_str());
+
+		std::vector<wivrn_vut_tracker *> vut_tracker_ptrs;
+		vut_tracker_ptrs.reserve(vut_tracker_count);
+		vut_trackers.reserve(vut_tracker_count);
+
+		for (int i = 0; i < vut_tracker_count; ++i)
+		{
+			auto & tracker = vut_trackers.emplace_back(std::make_unique<wivrn_vut_tracker>(i, &hmd));
+			static_xdevs[static_xdev_count++] = tracker.get();
+			vut_tracker_ptrs.push_back(tracker.get());
+		}
+
+		vut_source = std::make_unique<wivrn_vut_source>(std::move(vut_socket), std::move(vut_tracker_ptrs));
+	}
+
 #if WIVRN_FEATURE_SOLARXR
 	uint32_t num_devs = solarxr_device_create_xdevs(static_cast<xrt_device>(hmd).tracking_origin, &static_xdevs[static_xdev_count], ARRAY_SIZE(static_xdevs) - static_xdev_count);
 	if (num_devs != 0)
@@ -289,6 +326,8 @@ wivrn::wivrn_session::wivrn_session(std::unique_ptr<wivrn_connection> connection
 
 wivrn_session::~wivrn_session()
 {
+	vut_source.reset();
+
 #if WIVRN_FEATURE_SOLARXR
 	solarxr_device_clear_feeder_devices(static_roles.body);
 #endif
