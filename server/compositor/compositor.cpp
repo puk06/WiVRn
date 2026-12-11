@@ -301,6 +301,28 @@ xrt_result_t compositor::layer_commit(xrt_graphics_sync_handle_t sync_handle)
 		r->StartFrameCapture(NULL, NULL);
 #endif
 
+	// Chroma key is applied to the base application's projection layer.
+	// An overlay can be the focused client, in which case Monado may report
+	// OPAQUE as the system blend mode.  Force alpha blending when a chroma
+	// key is active so the client enables passthrough.
+	bool has_chroma_key = false;
+	for (uint32_t layer_index = 0; layer_index < layer_accum.layer_count; ++layer_index)
+	{
+		const auto & layer = layer_accum.layers[layer_index];
+		if (layer.data.type == XRT_LAYER_PROJECTION and layer.data.proj.chroma_key.curve > 0.0f)
+		{
+			has_chroma_key = true;
+			break;
+		}
+		if (layer.data.type == XRT_LAYER_PROJECTION_DEPTH and layer.data.depth.chroma_key.curve > 0.0f)
+		{
+			has_chroma_key = true;
+			break;
+		}
+	}
+	if (has_chroma_key)
+		layer_accum.data.env_blend_mode = XRT_BLEND_MODE_ALPHA_BLEND;
+
 	auto & view_info = images[i].view_info;
 	images[i].frame_index = frame.rendering.id;
 	view_info = {
@@ -324,9 +346,14 @@ xrt_result_t compositor::layer_commit(xrt_graphics_sync_handle_t sync_handle)
 	beman::inplace_vector::inplace_vector<vk::ImageMemoryBarrier2, 3> image_barriers;
 
 	// Check if we can pass a layer directly to foveation
-	if (layer_accum.layer_count == 1 and
+	const bool single_projection_layer =
+	    layer_accum.layer_count == 1 and
 	    (layer_accum.layers[0].data.type == XRT_LAYER_PROJECTION or
-	     layer_accum.layers[0].data.type == XRT_LAYER_PROJECTION_DEPTH))
+	     layer_accum.layers[0].data.type == XRT_LAYER_PROJECTION_DEPTH);
+
+	// The fast path bypasses the layer squasher, which is where chroma
+	// keying is applied.  Fall back to the squasher when it is enabled.
+	if (single_projection_layer and not has_chroma_key)
 	{
 		const auto & layer = layer_accum.layers[0];
 		for (int view = 0; view < 2; ++view)
