@@ -137,6 +137,22 @@ reads. It links HTC's `libultimate-tracker.so`; `wivrn-server` does not. The
 library is installed to `/usr/lib/wivrn` for local packages and is not
 redistributed by WiVRn itself.
 
+A systemd user unit is installed with the package:
+
+```sh
+systemctl --user enable --now wivrn-vut-bridge
+```
+
+Stop it before opening VIVE Hub, because both need exclusive access to the
+tracker dongle:
+
+```sh
+systemctl --user stop wivrn-vut-bridge
+```
+
+Start it again after closing VIVE Hub. Logs are available with
+`journalctl --user -u wivrn-vut-bridge -f`.
+
 The helper is built with:
 
 ```sh

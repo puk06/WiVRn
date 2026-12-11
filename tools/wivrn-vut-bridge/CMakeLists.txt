@@ -43,3 +43,4 @@ set_target_properties(wivrn-vut-bridge PROPERTIES
 
 install(TARGETS wivrn-vut-bridge RUNTIME DESTINATION bin)
 install(FILES "${_vut_lib}" DESTINATION "${CMAKE_INSTALL_LIBDIR}/wivrn")
+install(FILES wivrn-vut-bridge.service DESTINATION lib/systemd/user)
