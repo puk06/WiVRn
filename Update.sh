@@ -146,8 +146,12 @@ if [[ $DO_INSTALL -eq 1 ]]; then
 	# These packages would conflict with wivrn-local. Remove them explicitly
 	# instead of relying on pacman's --noconfirm conflict handling.
 	conflicting=()
+	installed_packages="$(pacman -Qq)"
 	for p in wivrn-dashboard wivrn-server lib32-wivrn-server wivrn-full-git wivrn-multilib-git; do
-		if pacman -Qq "$p" >/dev/null 2>&1; then
+		# `pacman -Qq <name>` also resolves provides and would report wivrn-local
+		# for wivrn-server/wivrn-dashboard, which then makes `pacman -Rns` fail
+		# with "target not found". Match real package names only.
+		if grep -Fxq -- "$p" <<<"$installed_packages"; then
 			conflicting+=("$p")
 		fi
 	done
