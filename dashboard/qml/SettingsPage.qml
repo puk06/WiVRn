@@ -117,6 +117,18 @@ Kirigami.ScrollablePage {
                     toolTipText: i18n("Replicate mouse, keyboard and gamepad connected to the headset as virtual devices on PC.\nReplicated devices will appear as if they were plugged to the PC, some keys may be reserved by the headset OS and not be available. Gamepad is also available without virtual devices for applications that access it through OpenXR.")
                 }
             }
+            RowLayout {
+                Kirigami.FormData.label: i18n("VIVE Ultimate Tracker slots:")
+                Controls.SpinBox {
+                    id: vut_trackers
+                    from: 0
+                    to: 5
+                    editable: false
+                }
+                Kirigami.ContextualHelpButton {
+                    toolTipText: i18n("Number of VIVE Ultimate Tracker slots exposed as generic trackers. Requires the tracker bridge and a server restart. Trackers can be enabled or disabled individually on the main page.")
+                }
+            }
             Controls.CheckBox {
                 id: debug_gui
                 text: i18n("Enable debug window")
@@ -341,6 +353,7 @@ Kirigami.ScrollablePage {
         }
         Settings.lhStickDeadzone = lh_stick_deadzone.value;
         Settings.hidForwarding = hid_forwarding.checked;
+        Settings.vutTrackers = vut_trackers.value;
 
         DashboardSettings.auto_connect_usb = auto_connect_usb.checked;
     }
@@ -353,6 +366,7 @@ Kirigami.ScrollablePage {
         lh_max_extrapolation.value = Settings.lhMaxExtrapolation;
         lh_stick_deadzone.value = Settings.lhStickDeadzone;
         hid_forwarding.checked = Settings.hidForwarding;
+        vut_trackers.value = Settings.vutTrackers;
 
         auto_connect_usb.checked = DashboardSettings.auto_connect_usb;
 

@@ -137,7 +137,7 @@ xrt_result_t wivrn_vut_tracker::get_tracked_pose(xrt_input_name name, int64_t at
 		return XRT_ERROR_INPUT_UNSUPPORTED;
 	}
 
-	if (not enabled)
+	if (not user_enabled.load() or not connected.load())
 	{
 		*out_relation = XRT_SPACE_RELATION_ZERO;
 		return XRT_ERROR_INPUT_UNSUPPORTED;
@@ -222,17 +222,17 @@ void wivrn_vut_tracker::update(const vut::update_event & update, XrTime timestam
 		};
 	}
 
-	if (not enabled)
+	if (not connected.load())
 		U_LOG_I("VIVE Ultimate Tracker %u: first pose received (state %u)", index, update.state);
 
 	poses.update_tracking(timestamp, timestamp, relation, clock_offset{.b = 0, .stable = true});
 	last_update_ns = timestamp;
-	enabled = true;
+	connected = true;
 }
 
-void wivrn_vut_tracker::set_enabled(bool value)
+void wivrn_vut_tracker::set_connected(bool value)
 {
-	if (enabled.exchange(value) == value)
+	if (connected.exchange(value) == value)
 		return;
 
 	if (not value)
@@ -242,18 +242,34 @@ void wivrn_vut_tracker::set_enabled(bool value)
 	}
 }
 
+void wivrn_vut_tracker::set_enabled(bool value)
+{
+	user_enabled = value;
+}
+
+bool wivrn_vut_tracker::is_connected() const
+{
+	return connected.load();
+}
+
+bool wivrn_vut_tracker::is_enabled() const
+{
+	return user_enabled.load();
+}
+
 bool wivrn_vut_tracker::stale(XrTime now, XrTime timeout) const
 {
-	if (not enabled)
+	if (not connected.load())
 		return false;
 
 	XrTime last = last_update_ns;
 	return last != 0 and now - last > timeout;
 }
 
-wivrn_vut_source::wivrn_vut_source(std::string socket_path, std::vector<wivrn_vut_tracker *> trackers) :
+wivrn_vut_source::wivrn_vut_source(std::string socket_path, std::vector<wivrn_vut_tracker *> trackers, std::function<void()> state_changed) :
         socket_path(std::move(socket_path)),
         trackers(std::move(trackers)),
+        state_changed(std::move(state_changed)),
         realtime_to_monotonic_ns(realtime_to_monotonic_offset())
 {
 	thread = std::jthread([this](std::stop_token stop) { run(stop); });
@@ -262,6 +278,12 @@ wivrn_vut_source::wivrn_vut_source(std::string socket_path, std::vector<wivrn_vu
 wivrn_vut_source::~wivrn_vut_source()
 {
 	thread.request_stop();
+}
+
+void wivrn_vut_source::notify_state_changed()
+{
+	if (state_changed)
+		state_changed();
 }
 
 XrTime wivrn_vut_source::timestamp(int64_t timestamp_us, XrTime now) const
@@ -288,8 +310,14 @@ void wivrn_vut_source::run(std::stop_token stop)
 	bool unavailable_logged = false;
 
 	auto disable_all = [this] {
+		bool changed = false;
 		for (auto * tracker: trackers)
-			tracker->set_enabled(false);
+		{
+			changed |= tracker->is_connected();
+			tracker->set_connected(false);
+		}
+		if (changed)
+			notify_state_changed();
 	};
 
 	XrTime last_sweep = os_monotonic_get_ns();
@@ -308,13 +336,17 @@ void wivrn_vut_source::run(std::stop_token stop)
 			return;
 		last_sweep = now;
 
+		bool changed = false;
 		for (auto * tracker: trackers)
 		{
 			if (not tracker->stale(now, stale_timeout))
 				continue;
 			U_LOG_W("VIVE Ultimate Tracker %u: pose timeout", tracker->id());
-			tracker->set_enabled(false);
+			tracker->set_connected(false);
+			changed = true;
 		}
+		if (changed)
+			notify_state_changed();
 	};
 
 	while (not stop.stop_requested())
@@ -359,17 +391,30 @@ void wivrn_vut_source::run(std::stop_token stop)
 			std::visit(utils::overloaded{
 			                   [&](const vut::add_event & add) {
 				                   U_LOG_I("VIVE Ultimate Tracker %u connected: %s", add.id, add.name.c_str());
+				                   if (add.id < trackers.size())
+				                   {
+					                   bool was_connected = trackers[add.id]->is_connected();
+					                   trackers[add.id]->set_connected(true);
+					                   if (not was_connected)
+						                   notify_state_changed();
+				                   }
 			                   },
 			                   [&](const vut::update_event & update) {
 				                   if (update.id >= trackers.size())
 					                   return;
+				                   bool was_connected = trackers[update.id]->is_connected();
 				                   trackers[update.id]->update(update, timestamp(update.timestamp_us, os_monotonic_get_ns()));
+				                   if (not was_connected)
+					                   notify_state_changed();
 			                   },
 			                   [&](const vut::remove_event & remove) {
 				                   if (remove.id >= trackers.size())
 					                   return;
 				                   U_LOG_I("VIVE Ultimate Tracker %u disconnected", remove.id);
-				                   trackers[remove.id]->set_enabled(false);
+				                   bool was_connected = trackers[remove.id]->is_connected();
+				                   trackers[remove.id]->set_connected(false);
+				                   if (was_connected)
+					                   notify_state_changed();
 			                   },
 			                   [&](const vut::server_start_event &) {
 				                   U_LOG_I("VIVE Ultimate Tracker: server started");

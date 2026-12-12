@@ -22,6 +22,8 @@
 
 #include "history.h"
 
+#include <atomic>
+
 namespace wivrn
 {
 class wivrn_session;
@@ -44,7 +46,7 @@ class wivrn_generic_tracker : public xrt_device
 	xrt_input pose_input;
 
 	wivrn_session & cnx;
-	bool enabled = true;
+	std::atomic_bool enabled = true;
 
 public:
 	using base_t = xrt_device;
@@ -56,5 +58,10 @@ public:
 	void update_tracking(XrTime produced_timestamp, XrTime timestamp, const xrt_space_relation & pose, const clock_offset & offset);
 
 	void set_enabled(bool enabled);
+	bool is_enabled() const;
+	bool is_connected() const
+	{
+		return true;
+	}
 };
 } // namespace wivrn

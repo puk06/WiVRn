@@ -150,7 +150,10 @@ Default value: `0` (disabled)
 
 Number of VIVE Ultimate Tracker slots to expose as generic trackers. The SDK
 supports at most 5 trackers. A tracker is only reported as tracked while poses
-are being received.
+are being received. While a session is running, the dashboard lists the
+configured slots and can enable or disable each tracker live; trackers that
+connect later are recognized automatically. This value can also be changed in
+the dashboard settings and requires a server restart.
 
 This requires a running VIVE Ultimate Tracker SDK tracker server, see
 [the VIVE Ultimate Tracker bridge notes](./vut-bridge.md). The HTC SDK is not

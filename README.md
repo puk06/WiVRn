@@ -43,6 +43,10 @@ The feature consists of:
 
 - **WiVRn server support** for the tracker SDK IPC protocol, a dedicated
   tracker tracking origin, timestamps, reconnects, and saved calibration.
+- **Dashboard tracker control**: every configured tracker can be enabled or
+  disabled live, and trackers powered on after the session starts are
+  recognized automatically. The tracker slot count is configurable in the
+  dashboard settings.
 - **`wivrn-vut-bridge`**, a standalone helper that runs the HTC tracker server.
   It links HTC's SDK library; `wivrn-server` does not.
 - **`wivrn-vut-calibrate`**, a MoToC wrapper for controller + tracker figure
