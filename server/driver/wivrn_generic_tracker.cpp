@@ -91,7 +91,7 @@ xrt_result_t wivrn_generic_tracker::get_tracked_pose(xrt_input_name name, int64_
 {
 	XrTime production_timestamp;
 
-	if (!enabled)
+	if (!enabled.load())
 	{
 		*res = XRT_SPACE_RELATION_ZERO;
 		return XRT_ERROR_INPUT_UNSUPPORTED;
@@ -117,5 +117,10 @@ void wivrn_generic_tracker::update_tracking(XrTime produced_timestamp, XrTime ti
 void wivrn_generic_tracker::set_enabled(bool enabled)
 {
 	this->enabled = enabled;
+}
+
+bool wivrn_generic_tracker::is_enabled() const
+{
+	return enabled.load();
 }
 } // namespace wivrn

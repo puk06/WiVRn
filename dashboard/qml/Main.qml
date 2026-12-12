@@ -62,6 +62,15 @@ Kirigami.ApplicationWindow {
     property bool server_started: WivrnServer.serverStatus == WivrnServer.Started
     property bool json_loaded: false
     property bool prev_headset_connected: false
+    property var trackers: []
+
+    function refreshTrackers() {
+        try {
+            trackers = JSON.parse(WivrnServer.trackers);
+        } catch (e) {
+            trackers = [];
+        }
+    }
 
     Connections {
         target: WivrnServer
@@ -103,6 +112,10 @@ Kirigami.ApplicationWindow {
         function onJsonConfigurationChanged(value) {
             Settings.load(WivrnServer);
         }
+
+        function onTrackersChanged(value) {
+            root.refreshTrackers();
+        }
     }
 
     Connections {
@@ -118,6 +131,7 @@ Kirigami.ApplicationWindow {
     }
 
     Component.onCompleted: {
+        refreshTrackers();
         if (WivrnServer.serverStatus == WivrnServer.Stopped)
             WivrnServer.start_server();
 
@@ -389,6 +403,57 @@ Kirigami.ApplicationWindow {
                     // spacer item
                     Layout.fillWidth: true
                     Layout.horizontalStretchFactor: 1
+                }
+            }
+
+            Kirigami.Heading {
+                level: 1
+                type: Kirigami.Heading.Type.Primary
+                text: i18n("Trackers")
+                visible: root.server_started && WivrnServer.sessionRunning
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                visible: root.server_started && WivrnServer.sessionRunning
+
+                Repeater {
+                    model: root.trackers
+
+                    RowLayout {
+                        required property var modelData
+                        Layout.fillWidth: true
+
+                        Controls.Label {
+                            Layout.fillWidth: true
+                            text: modelData.name
+                        }
+
+                        Controls.Label {
+                            text: modelData.connected ? i18n("Connected") : i18n("Not connected")
+                            opacity: 0.7
+                        }
+
+                        Controls.Switch {
+                            id: tracker_switch
+                            enabled: modelData.controllable
+                            onClicked: WivrnServer.set_tracker_enabled(modelData.id, checked)
+
+                            Binding {
+                                target: tracker_switch
+                                property: "checked"
+                                value: modelData.enabled
+                            }
+                        }
+                    }
+                }
+
+                Controls.Label {
+                    Layout.fillWidth: true
+                    visible: root.trackers.length === 0
+                    text: i18n("No generic trackers are configured or connected.")
+                    opacity: 0.7
+                    wrapMode: Text.Wrap
                 }
             }
 

@@ -27,6 +27,10 @@
 
 	<interface name="io.github.wivrn.Server">
 		<method name="Disconnect"/>
+		<method name="SetTrackerEnabled">
+			<arg type="s" name="Id"/>
+			<arg type="b" name="Enabled"/>
+		</method>
 		<method name="Quit"/>
 		<method name="RevokeKey">
 			<arg type="s" name="PublicKey"/>
@@ -45,6 +49,7 @@
 		<property name="SessionRunning"        type="b" access="read"/>
 		<property name="SteamCommand"          type="s" access="read"/>
 		<property name="JsonConfiguration"     type="s" access="readwrite"/>
+		<property name="Trackers"              type="s" access="read"/>
 		<property name="Bitrate"               type="u" access="read"/>
 
 		<!-- Data from the headset info packet -->

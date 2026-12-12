@@ -25,6 +25,7 @@
 #include "wivrn_server.h"
 #include <QList>
 #include <QObject>
+#include <algorithm>
 #include <cassert>
 #include <fcntl.h>
 #include <nlohmann/json.hpp>
@@ -125,6 +126,7 @@ void Settings::emitAllChanged()
 	lhMaxExtrapolationChanged();
 	lhStickDeadzoneChanged();
 	hidForwardingChanged();
+	vutTrackersChanged();
 	portChanged();
 	hostnameChanged();
 }
@@ -386,6 +388,26 @@ void Settings::set_hidForwarding(const bool & value)
 		hidForwardingChanged();
 }
 
+int Settings::vutTrackers() const
+{
+	auto it = m_jsonSettings.find("vut-trackers");
+	if (it != m_jsonSettings.end() and it->is_number())
+		return std::clamp(it->get<int>(), 0, 5);
+	return 0;
+}
+
+void Settings::set_vutTrackers(const int & value)
+{
+	auto old = vutTrackers();
+	auto clamped = std::clamp(value, 0, 5);
+	if (clamped > 0)
+		m_jsonSettings["vut-trackers"] = clamped;
+	else
+		m_jsonSettings.erase("vut-trackers");
+	if (old != clamped)
+		vutTrackersChanged();
+}
+
 bool Settings::debugGui() const
 {
 	// Advanced options (debug window, steamvr_lh)
@@ -591,6 +613,7 @@ void Settings::restore_defaults()
 	m_jsonSettings.erase("hid-forwarding");
 	m_jsonSettings.erase("debug-gui");
 	m_jsonSettings.erase("use-steamvr-lh");
+	m_jsonSettings.erase("vut-trackers");
 	m_jsonSettings.erase("lh-stick-deadzone");
 	m_jsonSettings.erase("tcp-only");
 	m_jsonSettings.erase("application");

@@ -48,6 +48,21 @@ struct server_error
 	std::string message;
 };
 
+struct tracker_info
+{
+	std::string id;
+	std::string name;
+	std::string serial;
+	bool connected;
+	bool enabled;
+	bool controllable;
+};
+
+struct trackers_changed
+{
+	std::vector<tracker_info> trackers;
+};
+
 using packets = std::variant<
         wivrn::from_headset::headset_info_packet,
         wivrn::from_headset::settings_changed,
@@ -55,7 +70,8 @@ using packets = std::variant<
         wivrn::from_headset::stream_tab_changed,
         headset_connected,
         headset_disconnected,
-        server_error>;
+        server_error,
+        trackers_changed>;
 } // namespace from_monado
 
 namespace to_monado
@@ -71,7 +87,13 @@ struct set_bitrate
 	uint32_t bitrate_bps;
 };
 
-using packets = std::variant<stop, disconnect, set_bitrate, wivrn::to_headset::stream_tab_change>;
+struct set_tracker_enabled
+{
+	std::string id;
+	bool enabled;
+};
+
+using packets = std::variant<stop, disconnect, set_bitrate, wivrn::to_headset::stream_tab_change, set_tracker_enabled>;
 } // namespace to_monado
 
 extern std::optional<wivrn::typed_socket<wivrn::UnixDatagram, to_monado::packets, from_monado::packets>> wivrn_ipc_socket_monado;
