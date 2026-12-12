@@ -300,6 +300,7 @@ void start_server(configuration config)
 		wivrn_server_set_session_running(dbus_server, true);
 		server_watch = g_child_watch_add(server_pid, [](pid_t, int status, void *) {
 			wivrn_server_set_session_running(dbus_server, false);
+			wivrn_server_set_trackers(dbus_server, "[]");
 			display_child_status(status, "Server");
 			g_source_remove(server_watch);
 			if (server_kill_watch)
@@ -562,6 +563,22 @@ gboolean control_received(gint fd, GIOCondition condition, gpointer user_data)
 		                   [&](const from_monado::server_error & e) {
 			                   wivrn_server_emit_server_error(dbus_server, e.where.c_str(), e.message.c_str());
 		                   },
+		                   [&](const from_monado::trackers_changed & state) {
+			                   nlohmann::json trackers = nlohmann::json::array();
+			                   for (const auto & tracker: state.trackers)
+			                   {
+				                   trackers.push_back({
+				                           {"id", tracker.id},
+				                           {"name", tracker.name},
+				                           {"serial", tracker.serial},
+				                           {"connected", tracker.connected},
+				                           {"enabled", tracker.enabled},
+				                           {"controllable", tracker.controllable},
+				                   });
+			                   }
+			                   auto json = trackers.dump();
+			                   wivrn_server_set_trackers(dbus_server, json.c_str());
+		                   },
 		           },
 		           *packet);
 	}
@@ -638,6 +655,34 @@ gboolean on_handle_quit(WivrnServer * skeleton, GDBusMethodInvocation * invocati
 	update_fsm();
 
 	g_dbus_method_invocation_return_value(invocation, nullptr);
+	return G_SOURCE_CONTINUE;
+}
+
+gboolean on_handle_set_tracker_enabled(WivrnServer * skeleton, GDBusMethodInvocation * invocation, gpointer user_data)
+{
+	if (!wivrn_ipc_socket_main_loop || !wivrn_server_get_session_running(skeleton))
+	{
+		g_dbus_method_invocation_return_dbus_error(invocation, "io.github.wivrn.Server.NoSession", "No runtime session is active.");
+		return G_SOURCE_CONTINUE;
+	}
+
+	GVariant * args = g_dbus_method_invocation_get_parameters(invocation);
+	char * id;
+	gboolean enabled;
+	g_variant_get_child(args, 0, "s", &id);
+	g_variant_get_child(args, 1, "b", &enabled);
+
+	try
+	{
+		wivrn_ipc_socket_main_loop->send(to_monado::set_tracker_enabled{.id = id, .enabled = bool(enabled)});
+		g_dbus_method_invocation_return_value(invocation, nullptr);
+	}
+	catch (const std::exception & e)
+	{
+		g_dbus_method_invocation_return_dbus_error(invocation, "io.github.wivrn.Server.TrackerControlFailed", e.what());
+	}
+
+	g_free(id);
 	return G_SOURCE_CONTINUE;
 }
 
@@ -875,7 +920,9 @@ void on_name_acquired(GDBusConnection * connection, const gchar * name, gpointer
 	}
 
 	g_signal_connect(dbus_server, "handle-set-client-tab", G_CALLBACK(on_handle_set_client_tab), NULL);
+	g_signal_connect(dbus_server, "handle-set-tracker-enabled", G_CALLBACK(on_handle_set_tracker_enabled), NULL);
 
+	wivrn_server_set_trackers(dbus_server, "[]");
 	wivrn_server_set_steam_command(dbus_server, steam_command().c_str());
 
 	on_headset_info_packet({});

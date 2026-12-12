@@ -290,7 +290,10 @@ wivrn::wivrn_session::wivrn_session(std::unique_ptr<wivrn_connection> connection
 			vut_tracker_ptrs.push_back(tracker.get());
 		}
 
-		vut_source = std::make_unique<wivrn_vut_source>(std::move(vut_socket), std::move(vut_tracker_ptrs));
+		vut_source = std::make_unique<wivrn_vut_source>(
+		        std::move(vut_socket),
+		        std::move(vut_tracker_ptrs),
+		        [this] { send_tracker_state(); });
 	}
 
 #if WIVRN_FEATURE_SOLARXR
@@ -302,6 +305,8 @@ wivrn::wivrn_session::wivrn_session(std::unique_ptr<wivrn_connection> connection
 	}
 	static_xdev_count += num_devs;
 #endif
+
+	send_tracker_state();
 
 	if (roles.left >= 0)
 		roles.left_profile = static_xdevs[roles.left]->name;
@@ -337,6 +342,17 @@ wivrn::wivrn_session::wivrn_session(std::unique_ptr<wivrn_connection> connection
 wivrn_session::~wivrn_session()
 {
 	vut_source.reset();
+
+	if (wivrn_ipc_socket_monado)
+	{
+		try
+		{
+			wivrn_ipc_socket_monado->send(from_monado::trackers_changed{});
+		}
+		catch (...)
+		{
+		}
+	}
 
 #if WIVRN_FEATURE_SOLARXR
 	solarxr_device_clear_feeder_devices(static_roles.body);
@@ -414,6 +430,73 @@ void wivrn_session::apply_vut_calibration()
 	catch (const std::exception & e)
 	{
 		U_LOG_W("Invalid VIVE Ultimate Tracker calibration %s: %s", path.c_str(), e.what());
+	}
+}
+
+void wivrn_session::send_tracker_state()
+{
+	if (not wivrn_ipc_socket_monado)
+		return;
+
+	std::vector<from_monado::tracker_info> trackers;
+	trackers.reserve(vut_trackers.size() + generic_trackers.size());
+
+	for (size_t i = 0; i < vut_trackers.size(); ++i)
+	{
+		auto & tracker = *vut_trackers[i];
+		trackers.push_back({
+		        .id = "vut:" + std::to_string(i),
+		        .name = tracker.str,
+		        .serial = tracker.serial,
+		        .connected = tracker.is_connected(),
+		        .enabled = tracker.is_enabled(),
+		        .controllable = true,
+		});
+	}
+
+	for (size_t i = 0; i < generic_trackers.size(); ++i)
+	{
+		auto & tracker = generic_trackers[i];
+		trackers.push_back({
+		        .id = "generic:" + std::to_string(i),
+		        .name = tracker.str,
+		        .serial = tracker.serial,
+		        .connected = tracker.is_connected(),
+		        .enabled = tracker.is_enabled(),
+		        .controllable = true,
+		});
+	}
+
+	try
+	{
+		wivrn_ipc_socket_monado->send(from_monado::trackers_changed{std::move(trackers)});
+	}
+	catch (const std::exception & e)
+	{
+		U_LOG_W("Could not send tracker state to the dashboard: %s", e.what());
+	}
+}
+
+void wivrn_session::set_tracker_enabled(const std::string & id, bool enabled)
+{
+	for (size_t i = 0; i < vut_trackers.size(); ++i)
+	{
+		if (id == "vut:" + std::to_string(i))
+		{
+			vut_trackers[i]->set_enabled(enabled);
+			send_tracker_state();
+			return;
+		}
+	}
+
+	for (size_t i = 0; i < generic_trackers.size(); ++i)
+	{
+		if (id == "generic:" + std::to_string(i))
+		{
+			generic_trackers[i].set_enabled(enabled);
+			send_tracker_state();
+			return;
+		}
 	}
 }
 
@@ -1127,6 +1210,11 @@ void wivrn_session::operator()(to_monado::disconnect &&)
 void wivrn_session::operator()(to_monado::set_bitrate && data)
 {
 	compositor.set_bitrate(data.bitrate_bps);
+}
+
+void wivrn_session::operator()(to_monado::set_tracker_enabled && data)
+{
+	set_tracker_enabled(data.id, data.enabled);
 }
 
 void wivrn_session::operator()(to_headset::stream_tab_change && data)

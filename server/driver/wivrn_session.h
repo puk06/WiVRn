@@ -140,6 +140,9 @@ public:
 	void start(ipc_server *);
 	void stop();
 
+	void set_tracker_enabled(const std::string & id, bool enabled);
+	void send_tracker_state();
+
 	void request_stop();
 	void quit_if_no_client();
 
@@ -199,6 +202,7 @@ public:
 	void operator()(to_monado::stop &&);
 	void operator()(to_monado::disconnect &&);
 	void operator()(to_monado::set_bitrate &&);
+	void operator()(to_monado::set_tracker_enabled &&);
 	void operator()(to_headset::stream_tab_change &&);
 
 	bool has_stream()

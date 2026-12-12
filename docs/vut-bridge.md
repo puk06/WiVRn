@@ -168,12 +168,17 @@ for development.
 - SDK timestamps are Unix epoch microseconds. WiVRn converts them to the local
   monotonic `XrTime` domain and refreshes the epoch-to-monotonic offset
   periodically so a system clock adjustment does not break tracking.
-- A tracker that stops receiving updates for one second is marked disabled.
-  It becomes active again at the next valid update.
-- If the tracker IPC server disconnects, all VUT devices are disabled and the
-  reader reconnects automatically. A restarted tracker server re-populates the
-  devices with `Add` events and poses.
+- A tracker that stops receiving updates for one second is marked disconnected.
+  It becomes active again at the next valid update, including when it is
+  powered on after the session has already started.
+- If the tracker IPC server disconnects, all VUT devices are marked disconnected
+  and the reader reconnects automatically. A restarted tracker server
+  re-populates the devices with `Add` events and poses.
 - A saved one-shot calibration is re-applied when a new WiVRn session starts.
+- While a session is running, the dashboard lists every configured tracker and
+  lets each one be enabled or disabled without restarting the server. Disabled
+  trackers keep their device slot but report no pose, so applications such as
+  xrizer see them as disconnected until they are enabled again or reconnect.
 
 ## Calibration with MoToC
 

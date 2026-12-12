@@ -270,6 +270,9 @@ void wivrn_server::on_server_dbus_unregistered()
 	if (isPairingEnabled())
 		pairingEnabledChanged(m_isPairingEnabled = false);
 
+	if (m_trackers != "[]")
+		trackersChanged(m_trackers = "[]");
+
 	if (serverStatus() == Status::Restarting)
 		start_server();
 }
@@ -330,6 +333,11 @@ void wivrn_server::on_server_properties_changed(const QString & interface_name, 
 	if (changed_properties.contains("JsonConfiguration"))
 	{
 		jsonConfigurationChanged(m_jsonConfiguration = changed_properties["JsonConfiguration"].toString());
+	}
+
+	if (changed_properties.contains("Trackers"))
+	{
+		trackersChanged(m_trackers = changed_properties["Trackers"].toString());
 	}
 
 	if (changed_properties.contains("Pin"))
@@ -579,6 +587,20 @@ void wivrn_server::disconnect_headset()
 {
 	if (server_interface)
 		server_interface->Disconnect();
+}
+
+void wivrn_server::set_tracker_enabled(QString id, bool enabled)
+{
+	if (!server_interface)
+		return;
+
+	auto * watcher = new QDBusPendingCallWatcher(server_interface->SetTrackerEnabled(id, enabled), this);
+	connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, watcher]() {
+		QDBusPendingReply<> reply = *watcher;
+		if (reply.isError())
+			Q_EMIT serverError(serverErrorData(i18n("Change tracker state"), reply.error().message()));
+		watcher->deleteLater();
+	});
 }
 
 void wivrn_server::copy_steam_command()

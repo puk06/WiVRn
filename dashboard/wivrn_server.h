@@ -176,6 +176,7 @@ public:
 	Q_PROPERTY(bool headsetConnected READ isHeadsetConnected NOTIFY headsetConnectedChanged)
 	Q_PROPERTY(bool sessionRunning READ isSessionRunning NOTIFY sessionRunningChanged)
 	Q_PROPERTY(QString jsonConfiguration READ jsonConfiguration WRITE setJsonConfiguration NOTIFY jsonConfigurationChanged)
+	Q_PROPERTY(QString trackers READ trackers NOTIFY trackersChanged)
 	Q_PROPERTY(QString serverLogs READ serverLogs NOTIFY serverLogsChanged)
 	Q_INVOKABLE void start_server();
 	Q_INVOKABLE void stop_server();
@@ -243,6 +244,13 @@ public:
 	}
 
 	void setJsonConfiguration(QString);
+
+	QString trackers() const
+	{
+		return m_trackers;
+	}
+
+	Q_INVOKABLE void set_tracker_enabled(QString id, bool enabled);
 
 	QString pin() const
 	{
@@ -362,6 +370,7 @@ private:
 	bool m_headsetConnected{};
 	bool m_sessionRunning{};
 	QString m_jsonConfiguration{};
+	QString m_trackers{"[]"};
 
 	QString m_pin{};
 	QList<headset> m_knownKeys;
@@ -389,6 +398,7 @@ Q_SIGNALS:
 	void headsetConnectedChanged(bool);
 	void sessionRunningChanged(bool);
 	void jsonConfigurationChanged(QString);
+	void trackersChanged(QString);
 	void needMonadoVulkanLayerChanged(bool);
 	void pinChanged(QString);
 	void knownKeysChanged(QList<headset>);

@@ -25,6 +25,7 @@
 #include "xrt/xrt_tracking.h"
 
 #include <atomic>
+#include <functional>
 #include <memory>
 #include <string>
 #include <thread>
@@ -38,7 +39,8 @@ class wivrn_vut_tracker : public xrt_device
 	tracker_pose_list poses;
 	xrt_input pose_input;
 	uint32_t index;
-	std::atomic_bool enabled = false;
+	std::atomic_bool connected = false;
+	std::atomic_bool user_enabled = true;
 	std::atomic<XrTime> last_update_ns = 0;
 
 public:
@@ -49,7 +51,10 @@ public:
 	xrt_result_t get_tracked_pose(xrt_input_name name, int64_t at_timestamp_ns, xrt_space_relation * out_relation);
 
 	void update(const vut::update_event & update, XrTime timestamp);
+	void set_connected(bool connected);
 	void set_enabled(bool enabled);
+	bool is_connected() const;
+	bool is_enabled() const;
 	bool stale(XrTime now, XrTime timeout) const;
 	uint32_t id() const
 	{
@@ -63,11 +68,14 @@ class wivrn_vut_source
 {
 	std::string socket_path;
 	std::vector<wivrn_vut_tracker *> trackers;
+	std::function<void()> state_changed;
 	int64_t realtime_to_monotonic_ns;
 	std::jthread thread;
 
+	void notify_state_changed();
+
 public:
-	wivrn_vut_source(std::string socket_path, std::vector<wivrn_vut_tracker *> trackers);
+	wivrn_vut_source(std::string socket_path, std::vector<wivrn_vut_tracker *> trackers, std::function<void()> state_changed);
 	~wivrn_vut_source();
 
 	wivrn_vut_source(const wivrn_vut_source &) = delete;

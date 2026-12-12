@@ -1006,3 +1006,27 @@ msgstr "xrizer"
 #, kde-format
 msgid "Open Composite"
 msgstr "OpenComposite"
+
+#: dashboard/qml/Main.qml
+msgid "Trackers"
+msgstr "トラッカー"
+
+#: dashboard/qml/Main.qml
+msgid "Connected"
+msgstr "接続済み"
+
+#: dashboard/qml/Main.qml
+msgid "No generic trackers are configured or connected."
+msgstr "汎用トラッカーが設定されていないか、接続されていません。"
+
+#: dashboard/wivrn_server.cpp
+msgid "Change tracker state"
+msgstr "トラッカーの状態を変更"
+
+#: dashboard/qml/SettingsPage.qml
+msgid "VIVE Ultimate Tracker slots:"
+msgstr "VIVE Ultimate Tracker スロット:"
+
+#: dashboard/qml/SettingsPage.qml
+msgid "Number of VIVE Ultimate Tracker slots exposed as generic trackers. Requires the tracker bridge and a server restart. Trackers can be enabled or disabled individually on the main page."
+msgstr "汎用トラッカーとして公開する VIVE Ultimate Tracker のスロット数です。トラッカーブリッジとサーバーの再起動が必要です。トラッカーはメインページで個別に有効/無効を切り替えられます。"
