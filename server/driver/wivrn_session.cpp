@@ -396,11 +396,17 @@ void wivrn_session::send_tracker_hub_reference()
 	xrt_space_relation hmd_relation = XRT_SPACE_RELATION_ZERO;
 	xrt_device_get_tracked_pose(&hmd, XRT_INPUT_GENERIC_HEAD_POSE, time_ns, &hmd_relation);
 
+	// The headset may use either tracked controllers or hand interaction.
+	// Only the device selected by the interaction profile receives tracking
+	// data; reading the other one would return stale or empty poses.
+	auto * left_device = roles.left == left_hand_interaction_index ? &left_hand_interaction : &left_controller;
+	auto * right_device = roles.right == right_hand_interaction_index ? &right_hand_interaction : &right_controller;
+
 	xrt_space_relation left_relation = XRT_SPACE_RELATION_ZERO;
-	xrt_device_get_tracked_pose(&left_controller, left_controller.grip_pose_input(), time_ns, &left_relation);
+	xrt_device_get_tracked_pose(left_device, left_device->grip_pose_input(), time_ns, &left_relation);
 
 	xrt_space_relation right_relation = XRT_SPACE_RELATION_ZERO;
-	xrt_device_get_tracked_pose(&right_controller, right_controller.grip_pose_input(), time_ns, &right_relation);
+	xrt_device_get_tracked_pose(right_device, right_device->grip_pose_input(), time_ns, &right_relation);
 
 	tracker_hub->send_reference_frame(time_ns, hmd_relation, left_relation, right_relation);
 }
