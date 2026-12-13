@@ -126,7 +126,6 @@ void Settings::emitAllChanged()
 	lhMaxExtrapolationChanged();
 	lhStickDeadzoneChanged();
 	hidForwardingChanged();
-	vutTrackersChanged();
 	trackerSlotsChanged();
 	portChanged();
 	hostnameChanged();
@@ -389,26 +388,6 @@ void Settings::set_hidForwarding(const bool & value)
 		hidForwardingChanged();
 }
 
-int Settings::vutTrackers() const
-{
-	auto it = m_jsonSettings.find("vut-trackers");
-	if (it != m_jsonSettings.end() and it->is_number())
-		return std::clamp(it->get<int>(), 0, 5);
-	return 0;
-}
-
-void Settings::set_vutTrackers(const int & value)
-{
-	auto old = vutTrackers();
-	auto clamped = std::clamp(value, 0, 5);
-	if (clamped > 0)
-		m_jsonSettings["vut-trackers"] = clamped;
-	else
-		m_jsonSettings.erase("vut-trackers");
-	if (old != clamped)
-		vutTrackersChanged();
-}
-
 int Settings::trackerSlots() const
 {
 	auto it = m_jsonSettings.find("tracker-slots");
@@ -634,7 +613,6 @@ void Settings::restore_defaults()
 	m_jsonSettings.erase("hid-forwarding");
 	m_jsonSettings.erase("debug-gui");
 	m_jsonSettings.erase("use-steamvr-lh");
-	m_jsonSettings.erase("vut-trackers");
 	m_jsonSettings.erase("tracker-slots");
 	m_jsonSettings.erase("lh-stick-deadzone");
 	m_jsonSettings.erase("tcp-only");

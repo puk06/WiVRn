@@ -1,45 +1,28 @@
 # Third-party licenses
 
-This repository is a fork of WiVRn with an additional VIVE Ultimate Tracker
-bridge. The following components have their own licenses. This file is a
-summary, not legal advice; the license files shipped with each component take
-precedence.
+This repository is a fork of WiVRn with a generic Tracker Hub adapter. Vendor
+tracker SDKs are **not** part of this repository; they live in the separate
+backend projects.
 
 ## WiVRn
 
-WiVRn itself is licensed under the GNU General Public License, version 3 or
-later. See `COPYING`.
+WiVRn is licensed under the GNU General Public License, version 3 or later.
+See `COPYING`.
 
-## VIVE Ultimate Tracker SDK (HTC)
+## Tracker Hub
 
-The bridge helper includes `ultimate_tracker.h` from HTC's VIVE Ultimate
-Tracker SDK. That header is licensed under the Apache License 2.0:
+Tracker Hub and its VUT backend are separate projects:
 
-- https://github.com/ViveRoboticsSoftware/vive-ultimate-tracker-sdk
+- https://github.com/puk06/tracker-hub
+- https://github.com/puk06/tracker-hub-vut
 
-The prebuilt `libultimate-tracker.so` and the tracker setup tool are governed by
-the **VIVE Product EULA**, not by the Apache License:
+Tracker Hub core is GPL-3.0-or-later. The VUT backend links HTC's Ultimate
+Tracker SDK and is governed by the SDK license. The SDK library
+(`libultimate-tracker.so`) is not included in this repository and must not be
+redistributed with WiVRn.
 
-- https://dl.vive.com/EULA/unified_eula_20230721_eng.pdf
-
-The SDK library is **not** part of this repository and must not be
-redistributed by this project. Builds and local packages use the library from a
-user-provided SDK checkout. If you publish binaries or packages, do not include
-`libultimate-tracker.so`; ask users to obtain it from HTC and accept the EULA.
-
-`VIVE`, `HTC`, and related names are trademarks of HTC Corporation. This
-project is unofficial and is not endorsed by HTC.
-
-## MoToC
-
-`wivrn-vut-calibrate` is a convenience wrapper around MoToC (Monado Tracking
-Origin Calibrator):
-
-- https://github.com/galister/motoc
-
-MoToC is licensed under the GNU General Public License, version 3 only. It is a
-separate executable and is not bundled with this fork. Install it separately
-(for example with `cargo install motoc`, or the `motoc-git` AUR package).
+`VIVE`, `HTC`, and related names are trademarks of HTC Corporation. The Tracker
+Hub projects are unofficial and are not endorsed by HTC.
 
 ## xrizer
 
@@ -66,6 +49,6 @@ under the Boost Software License 1.0:
 
 ## Other dependencies
 
-WiVRn and the bridge helper also use libraries such as nlohmann/json, Eigen,
-Vulkan-Headers, and FFmpeg. Their licenses are the ones declared by those
-projects and by the WiVRn build system.
+WiVRn also uses libraries such as nlohmann/json, Eigen, Vulkan-Headers, and
+FFmpeg. Their licenses are the ones declared by those projects and by the
+WiVRn build system.

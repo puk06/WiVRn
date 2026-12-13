@@ -1,18 +1,14 @@
 # Maintaining this fork
 
-This fork keeps the VIVE Ultimate Tracker support on top of WiVRn. The goal is
-to merge upstream regularly without carrying unrelated local changes in the
-feature commits.
+This fork carries the Tracker Hub adapter on top of WiVRn. Tracker Hub and its
+backends are separate projects, so vendor SDKs are not part of this repository
+and upstream merges only need to account for the adapter.
 
 ## Branches
 
 - `main-puk06`: stable distribution branch. This is what users should clone.
-  It contains the local Arch build scripts and the VUT feature.
-- `feature/vut-bridge`: development branch for VUT changes. Merge it into
-  `main-puk06` when a change is ready.
-
-For a small fix it is also fine to work directly on `main-puk06`, but keeping
-VUT work on the feature branch makes upstream merges easier to review.
+- Use a feature branch for adapter work and merge it into `main-puk06` when a
+  change is ready.
 
 ## Merging upstream
 
@@ -20,18 +16,18 @@ VUT work on the feature branch makes upstream merges easier to review.
 git fetch upstream
 git switch main-puk06
 git merge upstream/master        # or a release tag such as v26.11
-git switch feature/vut-bridge
-git merge main-puk06
 ```
 
-Resolve conflicts in the VUT files, then rebuild and test.
+Resolve conflicts in the Tracker Hub adapter and the dashboard tracker UI:
 
-If upstream changes the wire protocol or the device lifecycle, check:
-
-- `common/wivrn_packets.h` and `common/protocol_version.h`
+- `server/driver/tracker_hub_protocol.{h,cpp}`
+- `server/driver/tracker_hub_client.{h,cpp}`
+- `server/driver/wivrn_external_tracker.{h,cpp}`
+- `server/driver/tracker_hub_source.{h,cpp}`
 - `server/driver/wivrn_session.{h,cpp}`
-- `server/driver/wivrn_generic_tracker.{h,cpp}`
-- the tracker list and roles in Monado
+- `common/wivrn_packets.h` and the protocol version
+- `dashboard/settings.*`, `dashboard/qml/SettingsPage.qml`, and
+  `dashboard/qml/Main.qml`
 
 The headset app and the server must use the same protocol. When testing a
 development build, compare the full version string, including the commit
@@ -39,46 +35,37 @@ suffix, with the headset app's About screen.
 
 ## Build and test
 
+The WiVRn build no longer needs the HTC SDK or any vendor tracker library.
+
 ```sh
-export VUT_SDK_DIR=/path/to/vive-ultimate-tracker-sdk
 ./Update.sh --no-install
 ./Update.sh
 ```
 
-The package build needs the HTC SDK checkout. The helper is enabled with:
-
-```sh
--DWIVRN_BUILD_VUT_BRIDGE=ON
--DULTIMATE_TRACKER_SDK_DIR="$VUT_SDK_DIR"
-```
-
 Smoke tests:
 
-1. `systemctl --user status wivrn-vut-bridge`
-2. `/tmp/vive_tracker.sock` exists
-3. WiVRn log contains `Creating 5 VIVE Ultimate Trackers` and
-   `first pose received`
-4. `wivrn-vut-calibrate --list` shows the `VIVE Ultimate Tracker` origin
-5. VRChat sees the trackers
+1. `systemctl --user status tracker-hub.service`
+2. `tracker-hubctl list` shows the configured backend trackers
+3. WiVRn log contains `Tracker Hub`
+4. `tracker-hubctl calibrate ...` completes and the trackers align
+5. VRChat sees the trackers through xrizer
+
+The VUT backend is started by Tracker Hub from its `[backends.vut]`
+configuration. See the Tracker Hub documentation for backend setup.
 
 ## Releasing
 
-- Tag the stable branch, for example `v26.11-vut1`.
-- Do not publish packages or archives containing HTC's
-  `libultimate-tracker.so`. Users must obtain it from HTC and accept the VIVE
-  Product EULA.
+- Tag the stable branch, for example `v26.11-tracker-hub1`.
+- Do not include vendor SDKs; they are not part of this repository.
 - Include `THIRD_PARTY_LICENSES.md` in release archives.
-- Mention that VIVE Hub and `wivrn-vut-bridge` need exclusive access to the
-  tracker dongle and cannot run at the same time.
+- Mention that VIVE Hub and the Tracker Hub VUT backend need exclusive access
+  to the tracker dongle and cannot run at the same time.
 
 ## Licensing checklist
 
 - WiVRn changes: GPL-3.0-or-later.
-- New WiVRn source files: keep the GPL-3 header.
-- `wivrn-vut-calibrate`: GPL-3.0-or-later; MoToC is a separate GPL-3.0-only
-  dependency.
-- HTC SDK header: Apache-2.0.
-- HTC SDK library: VIVE Product EULA, not redistributable.
+- Tracker Hub core: GPL-3.0-or-later.
+- `tracker-hub-vut`: separate project; HTC SDK license applies.
 - xrizer: GPL-3.0-or-later, separate optional runtime.
 - OpenVR: BSD-3-Clause.
 - Monado: BSL-1.0.

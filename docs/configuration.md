@@ -149,11 +149,11 @@ adaptive triggers or the touchpad are not available.
 Default value: `0` (disabled)
 
 Number of fixed generic tracker slots to expose to Tracker Hub. Tracker Hub
-fills these slots with trackers from any backend (VUT today, Lighthouse or
-SlimeVR later). While a session is running, the dashboard lists the slots and
-can enable or disable each tracker live; trackers that connect later are
-recognized automatically. This value can also be changed in the dashboard
-settings and requires a server restart.
+fills these slots with trackers from any backend (VUT via the Tracker Hub VUT
+backend, Lighthouse or SlimeVR later). While a session is running, the
+dashboard lists the slots and can enable or disable each tracker live;
+trackers that connect later are recognized automatically. This value can also
+be changed in the dashboard settings and requires a server restart.
 
 Tracker Hub is a separate user daemon. It owns tracker calibration groups,
 roles, and enable/power state. WiVRn only sends HMD/controller reference poses
@@ -183,44 +183,6 @@ HMD/controller sampling rate in Hz sent to Tracker Hub for calibration.
 Clamped to 10–1000.
 
 The `WIVRN_TRACKER_REFERENCE_RATE` environment variable overrides this value.
-
-## `vut-trackers` (legacy)
-Default value: `0` (disabled)
-
-> **Deprecated.** Prefer `tracker-slots` and the Tracker Hub VUT backend.
-> This setting is kept for the migration period and will be removed once the
-> VUT backend is available.
-
-Number of VIVE Ultimate Tracker slots to expose as generic trackers. The SDK
-supports at most 5 trackers. A tracker is only reported as tracked while poses
-are being received. While a session is running, the dashboard lists the
-configured slots and can enable or disable each tracker live; trackers that
-connect later are recognized automatically. This value can also be changed in
-the dashboard settings and requires a server restart.
-
-This requires a running VIVE Ultimate Tracker SDK tracker server, see
-[the VIVE Ultimate Tracker bridge notes](./vut-bridge.md). The HTC SDK is not
-linked into WiVRn; it is used by a separate tracker server process. Use MoToC
-to align the tracker map with the play space.
-
-The `WIVRN_VUT_TRACKERS` environment variable overrides this value.
-
-### Example
-```json
-{
-	"vut-trackers": 5
-}
-```
-
-## `vut-socket` (legacy)
-Default value: `/tmp/vive_tracker.sock`
-
-> **Deprecated.** Used only by the legacy `vut-trackers` path.
-
-Unix socket used to read poses from the VIVE Ultimate Tracker SDK tracker
-server.
-
-The `WIVRN_VUT_SOCKET` environment variable overrides this value.
 
 ## `debug-gui`
 Default value: `false`

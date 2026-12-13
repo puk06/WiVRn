@@ -56,59 +56,10 @@ Start the daemon separately:
 systemctl --user enable --now tracker-hub.service
 ```
 
-See [docs/configuration.md](docs/configuration.md) for the settings. The
-legacy VUT integration below is kept during the migration; prefer
-`tracker-slots` with the Tracker Hub VUT backend.
-
-# VIVE Ultimate Tracker support (legacy fork addition)
-
-> **Deprecated.** Use the Tracker Hub integration above. This path is kept
-> during the migration and will be removed once the Tracker Hub VUT backend
-> is available.
-
-This fork adds VIVE Ultimate Tracker support to WiVRn. Trackers appear as
-generic OpenXR/OpenVR trackers, so they can be used for full-body tracking in
-applications such as VRChat.
-
-The feature consists of:
-
-- **WiVRn server support** for the tracker SDK IPC protocol, a dedicated
-  tracker tracking origin, timestamps, reconnects, and saved calibration.
-- **Dashboard tracker control**: every configured tracker can be enabled or
-  disabled live, and trackers powered on after the session starts are
-  recognized automatically. The tracker slot count is configurable in the
-  dashboard settings.
-- **`wivrn-vut-bridge`**, a standalone helper that runs the HTC tracker server.
-  It links HTC's SDK library; `wivrn-server` does not.
-- **`wivrn-vut-calibrate`**, a MoToC wrapper for controller + tracker figure
-  eight calibration.
-
-See [docs/vut-bridge.md](docs/vut-bridge.md) for details, the calibration
-workflow, and VRChat notes.
-
-## Quick start (Arch local build)
-
-VIVE Hub is required once for pairing and map creation. Close it while the
-bridge is running.
-
-```sh
-git clone https://github.com/puk06/WiVRn
-cd WiVRn
-export VUT_SDK_DIR=/path/to/vive-ultimate-tracker-sdk
-./Update.sh
-systemctl --user enable --now wivrn-vut-bridge
-wivrn-vut-calibrate --tracker vut-0
-```
-
-`VUT_SDK_DIR` must point to a checkout of HTC's
-[VIVE Ultimate Tracker SDK](https://github.com/ViveRoboticsSoftware/vive-ultimate-tracker-sdk).
-HTC's `libultimate-tracker.so` is not included in this repository and must not
-be redistributed; see [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
-
-The local build also includes the existing `Update.sh` and
-`packaging/arch-local` scripts. For non-Arch distributions, build with
-`-DWIVRN_BUILD_VUT_BRIDGE=ON -DULTIMATE_TRACKER_SDK_DIR=...` and install
-`tools/wivrn-vut-bridge/wivrn-vut-bridge.service` as a systemd user unit.
+See [docs/configuration.md](docs/configuration.md) for the settings. VUT
+support is provided by the separate
+[tracker-hub-vut](https://github.com/puk06/tracker-hub-vut) backend and is no
+longer built into WiVRn.
 
 # Getting started
 

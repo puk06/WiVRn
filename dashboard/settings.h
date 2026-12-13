@@ -74,7 +74,6 @@ public:
 	Q_PROPERTY(QString openvr READ openvr WRITE set_openvr NOTIFY openvrChanged)
 
 	Q_PROPERTY(bool hidForwarding READ hidForwarding WRITE set_hidForwarding NOTIFY hidForwardingChanged)
-	Q_PROPERTY(int vutTrackers READ vutTrackers WRITE set_vutTrackers NOTIFY vutTrackersChanged)
 	Q_PROPERTY(int trackerSlots READ trackerSlots WRITE set_trackerSlots NOTIFY trackerSlotsChanged)
 	Q_PROPERTY(bool debugGui READ debugGui WRITE set_debugGui NOTIFY debugGuiChanged)
 	Q_PROPERTY(bool steamVrLh READ steamVrLh WRITE set_steamVrLh NOTIFY steamVrLhChanged)
@@ -94,7 +93,6 @@ public:
 	SETTER_GETTER_NOTIFY(bool, tenbit)
 	SETTER_GETTER_NOTIFY(QString, application)
 	SETTER_GETTER_NOTIFY(bool, hidForwarding)
-	SETTER_GETTER_NOTIFY(int, vutTrackers)
 	SETTER_GETTER_NOTIFY(int, trackerSlots)
 	SETTER_GETTER_NOTIFY(bool, debugGui)
 	SETTER_GETTER_NOTIFY(bool, steamVrLh)

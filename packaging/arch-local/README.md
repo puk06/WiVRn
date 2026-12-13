@@ -20,24 +20,19 @@ The build is 64-bit only. If 32-bit OpenXR applications are needed, a separate
 `CMAKE_INSTALL_LIBDIR=lib32`, similarly to the `lib32-wivrn-server` AUR
 package.
 
-## VIVE Ultimate Tracker support
+## Tracker Hub
 
-This fork also installs:
+Tracker acquisition and calibration live in the separate
+[Tracker Hub](https://github.com/puk06/tracker-hub) project. This WiVRn
+package only contains the generic Tracker Hub adapter; it does not include the
+HTC SDK, the VUT bridge, or MoToC.
 
-- `/usr/bin/wivrn-vut-bridge`
-- `/usr/bin/wivrn-vut-calibrate`
-- `/usr/lib/wivrn/libultimate-tracker.so`
-- `/usr/lib/systemd/user/wivrn-vut-bridge.service`
-
-The build uses the VIVE Ultimate Tracker SDK checkout selected by
-`VUT_SDK_DIR` (default: `../vive-ultimate-tracker-sdk` relative to the
-repository):
+Install and start Tracker Hub separately:
 
 ```sh
-VUT_SDK_DIR=/path/to/vive-ultimate-tracker-sdk ./Update.sh
-systemctl --user enable --now wivrn-vut-bridge
+systemctl --user enable --now tracker-hub.service
 ```
 
-HTC's `libultimate-tracker.so` is included only in this local package and is
-governed by the VIVE Product EULA. Do not redistribute the resulting package or
-the library. VIVE Hub and `wivrn-vut-bridge` cannot run at the same time.
+The VUT backend is built from
+[tracker-hub-vut](https://github.com/puk06/tracker-hub-vut) and configured in
+Tracker Hub's `[backends.vut]` section.

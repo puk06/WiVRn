@@ -42,7 +42,6 @@
 #include "wivrn_htc_face_tracker.h"
 #include "wivrn_ipc.h"
 #include "wivrn_packets.h"
-#include "wivrn_vut_tracker.h"
 #include "tracker_hub_source.h"
 #include "xr/to_string.h"
 
@@ -62,10 +61,8 @@
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
-#include <fstream>
 #include <magic_enum.hpp>
 #include <multi/comp_multi_interface.h>
-#include <nlohmann/json.hpp>
 #include <stdexcept>
 #include <string.h>
 #include <unistd.h>
@@ -277,48 +274,6 @@ wivrn::wivrn_session::wivrn_session(std::unique_ptr<wivrn_connection> connection
 		}
 	}
 
-	int vut_tracker_count = conf.vut_trackers;
-	if (const char * env = std::getenv("WIVRN_VUT_TRACKERS"))
-		vut_tracker_count = std::atoi(env);
-	vut_tracker_count = std::clamp(vut_tracker_count, 0, int(vut::max_trackers));
-
-	if (vut_tracker_count > 0)
-	{
-		if (vut_tracker_count + int(static_xdev_count) > int(std::size(static_xdevs)))
-		{
-			U_LOG_W("Too many VIVE Ultimate Trackers: %d, only %lu will be active",
-			        vut_tracker_count,
-			        std::size(static_xdevs) - static_xdev_count);
-			vut_tracker_count = std::size(static_xdevs) - static_xdev_count;
-		}
-
-		std::string vut_socket = conf.vut_socket;
-		if (const char * env = std::getenv("WIVRN_VUT_SOCKET"))
-			vut_socket = env;
-
-		U_LOG_I("Creating %d VIVE Ultimate Trackers (socket %s)", vut_tracker_count, vut_socket.c_str());
-
-		strlcpy(vut_origin.name, "VIVE Ultimate Tracker", std::size(vut_origin.name));
-		vut_origin.type = XRT_TRACKING_TYPE_OTHER;
-		vut_origin.initial_offset = XRT_POSE_IDENTITY;
-
-		std::vector<wivrn_vut_tracker *> vut_tracker_ptrs;
-		vut_tracker_ptrs.reserve(vut_tracker_count);
-		vut_trackers.reserve(vut_tracker_count);
-
-		for (int i = 0; i < vut_tracker_count; ++i)
-		{
-			auto & tracker = vut_trackers.emplace_back(std::make_unique<wivrn_vut_tracker>(i, &vut_origin));
-			static_xdevs[static_xdev_count++] = tracker.get();
-			vut_tracker_ptrs.push_back(tracker.get());
-		}
-
-		vut_source = std::make_unique<wivrn_vut_source>(
-		        std::move(vut_socket),
-		        std::move(vut_tracker_ptrs),
-		        [this] { send_tracker_state(); });
-	}
-
 	int tracker_slots = conf.tracker_slots;
 	if (const char * env = std::getenv("WIVRN_TRACKER_SLOTS"))
 		tracker_slots = std::atoi(env);
@@ -407,7 +362,6 @@ wivrn_session::~wivrn_session()
 {
 	if (tracker_hub)
 		tracker_hub->stop();
-	vut_source.reset();
 
 	if (wivrn_ipc_socket_monado)
 	{
@@ -430,73 +384,6 @@ wivrn_session::~wivrn_session()
 	}
 
 	connection->shutdown();
-}
-
-void wivrn_session::apply_vut_calibration()
-{
-	if (not vut_source)
-		return;
-
-	auto path = xdg_config_home() / "wivrn" / "vut-calibration.json";
-	std::ifstream file(path);
-	if (not file)
-	{
-		U_LOG_I("No VIVE Ultimate Tracker calibration at %s", path.c_str());
-		return;
-	}
-
-	try
-	{
-		auto json = nlohmann::json::parse(file);
-		if (json.value("offset_type", std::string{}) != "TrackingOrigin" or
-		    json.value("dst", std::string{}) != "VIVE Ultimate Tracker")
-		{
-			U_LOG_W("Ignoring VIVE Ultimate Tracker calibration with unexpected contents: %s", path.c_str());
-			return;
-		}
-
-		auto basis = json.at("offset").at("basis").get<std::array<float, 9>>();
-		auto origin = json.at("offset").at("origin").get<std::array<float, 3>>();
-
-		// MoToC serializes the nalgebra rotation matrix in column-major
-		// order; xrt_matrix_3x3 and math_quat_from_matrix_3x3 expect
-		// row-major.
-		xrt_matrix_3x3 matrix{{
-		        basis[0],
-		        basis[3],
-		        basis[6],
-		        basis[1],
-		        basis[4],
-		        basis[7],
-		        basis[2],
-		        basis[5],
-		        basis[8],
-		}};
-		xrt_quat orientation;
-		math_quat_from_matrix_3x3(&matrix, &orientation);
-
-		xrt_pose saved{
-		        .orientation = orientation,
-		        .position = {origin[0], origin[1], origin[2]},
-		};
-
-		xrt_pose source_offset = XRT_POSE_IDENTITY;
-		auto * hmd_origin = static_cast<xrt_device &>(hmd).tracking_origin;
-		xrt_space_overseer_get_tracking_origin_offset(space_overseer, hmd_origin, &source_offset);
-
-		xrt_pose offset;
-		math_pose_transform(&saved, &source_offset, &offset);
-
-		auto result = xrt_space_overseer_set_tracking_origin_offset(space_overseer, &vut_origin, &offset);
-		if (result != XRT_SUCCESS)
-			U_LOG_W("Failed to apply VIVE Ultimate Tracker calibration: %s", u_str_xrt_result(result));
-		else
-			U_LOG_I("Applied VIVE Ultimate Tracker calibration from %s", path.c_str());
-	}
-	catch (const std::exception & e)
-	{
-		U_LOG_W("Invalid VIVE Ultimate Tracker calibration %s: %s", path.c_str(), e.what());
-	}
 }
 
 void wivrn_session::send_tracker_hub_reference()
@@ -524,20 +411,7 @@ void wivrn_session::send_tracker_state()
 		return;
 
 	std::vector<from_monado::tracker_info> trackers;
-	trackers.reserve(vut_trackers.size() + generic_trackers.size() + (tracker_hub ? tracker_hub->slots().size() : 0));
-
-	for (size_t i = 0; i < vut_trackers.size(); ++i)
-	{
-		auto & tracker = *vut_trackers[i];
-		trackers.push_back({
-		        .id = "vut:" + std::to_string(i),
-		        .name = tracker.str,
-		        .serial = tracker.serial,
-		        .connected = tracker.is_connected(),
-		        .enabled = tracker.is_enabled(),
-		        .controllable = true,
-		});
-	}
+	trackers.reserve(generic_trackers.size() + (tracker_hub ? tracker_hub->slots().size() : 0));
 
 	for (size_t i = 0; i < generic_trackers.size(); ++i)
 	{
@@ -578,16 +452,6 @@ void wivrn_session::set_tracker_enabled(const std::string & id, bool enabled)
 			send_tracker_state();
 		}
 		return;
-	}
-
-	for (size_t i = 0; i < vut_trackers.size(); ++i)
-	{
-		if (id == "vut:" + std::to_string(i))
-		{
-			vut_trackers[i]->set_enabled(enabled);
-			send_tracker_state();
-			return;
-		}
 	}
 
 	for (size_t i = 0; i < generic_trackers.size(); ++i)
@@ -647,8 +511,6 @@ xrt_result_t wivrn::wivrn_session::create_session(std::unique_ptr<wivrn_connecti
 	        false,
 	        out_xspovrs);
 	self->space_overseer = *out_xspovrs;
-
-	self->apply_vut_calibration();
 
 	if (self->eye_tracker)
 	{

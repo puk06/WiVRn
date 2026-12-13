@@ -129,18 +129,6 @@ Kirigami.ScrollablePage {
                     toolTipText: i18n("Number of fixed generic tracker slots exposed to Tracker Hub. 0 disables the integration. Requires a server restart. Trackers can be enabled or disabled individually on the main page.")
                 }
             }
-            RowLayout {
-                Kirigami.FormData.label: i18n("VIVE Ultimate Tracker slots (legacy):")
-                Controls.SpinBox {
-                    id: vut_trackers
-                    from: 0
-                    to: 5
-                    editable: false
-                }
-                Kirigami.ContextualHelpButton {
-                    toolTipText: i18n("Legacy VIVE Ultimate Tracker integration. Prefer Tracker Hub slots. Requires the tracker bridge and a server restart.")
-                }
-            }
             Controls.CheckBox {
                 id: debug_gui
                 text: i18n("Enable debug window")
@@ -365,7 +353,6 @@ Kirigami.ScrollablePage {
         }
         Settings.lhStickDeadzone = lh_stick_deadzone.value;
         Settings.hidForwarding = hid_forwarding.checked;
-        Settings.vutTrackers = vut_trackers.value;
         Settings.trackerSlots = tracker_slots.value;
 
         DashboardSettings.auto_connect_usb = auto_connect_usb.checked;
@@ -379,7 +366,6 @@ Kirigami.ScrollablePage {
         lh_max_extrapolation.value = Settings.lhMaxExtrapolation;
         lh_stick_deadzone.value = Settings.lhStickDeadzone;
         hid_forwarding.checked = Settings.hidForwarding;
-        vut_trackers.value = Settings.vutTrackers;
         tracker_slots.value = Settings.trackerSlots;
 
         auto_connect_usb.checked = DashboardSettings.auto_connect_usb;
