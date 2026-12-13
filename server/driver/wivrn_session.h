@@ -63,6 +63,7 @@ class wivrn_body_tracker;
 class wivrn_generic_tracker;
 class wivrn_vut_tracker;
 class wivrn_vut_source;
+class tracker_hub_source;
 struct audio_device;
 
 class wivrn_session : public xrt_system_devices
@@ -109,6 +110,7 @@ class wivrn_session : public xrt_system_devices
 	xrt_tracking_origin vut_origin{};
 	std::vector<std::unique_ptr<wivrn_vut_tracker>> vut_trackers;
 	std::unique_ptr<wivrn_vut_source> vut_source;
+	std::unique_ptr<tracker_hub_source> tracker_hub;
 	std::optional<wivrn_uinput> uinput_handler;
 	bool gamepad_connected = false; // network thread only
 
@@ -255,6 +257,7 @@ private:
 	void update_client_states(bool visible, bool focused);
 	void poll_session_loss();
 	void apply_vut_calibration();
+	void send_tracker_hub_reference();
 
 	// checks if a headset is usable with this session
 	std::pair<bool, std::optional<std::string>> validate_headset_info(const from_headset::headset_info_packet & info);

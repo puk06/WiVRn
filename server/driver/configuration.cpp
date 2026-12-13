@@ -200,6 +200,15 @@ configuration::configuration()
 		if (auto it = json.find("vut-socket"); it != json.end())
 			vut_socket = *it;
 
+		if (auto it = json.find("tracker-slots"); it != json.end())
+			tracker_slots = *it;
+
+		if (auto it = json.find("tracker-hub-socket"); it != json.end())
+			tracker_hub_socket = *it;
+
+		if (auto it = json.find("tracker-reference-rate"); it != json.end())
+			tracker_reference_rate = *it;
+
 		if (auto it = json.find("debug-gui"); it != json.end())
 			debug_gui = *it;
 

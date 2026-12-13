@@ -57,6 +57,8 @@ public:
 	using base_t = xrt_device;
 	wivrn_controller(xrt_device_name name, int hand_id, xrt_device * hmd, wivrn::wivrn_session * cnx);
 
+	xrt_input_name grip_pose_input() const;
+
 	xrt_result_t update_inputs();
 
 	xrt_result_t get_tracked_pose(xrt_input_name name, int64_t at_timestamp_ns, xrt_space_relation * out_relation);

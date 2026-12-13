@@ -881,6 +881,11 @@ xrt_result_t wivrn_controller::update_inputs()
 	return XRT_SUCCESS;
 }
 
+xrt_input_name wivrn_controller::grip_pose_input() const
+{
+	return inputs[WIVRN_CONTROLLER_GRIP_POSE].name;
+}
+
 void wivrn_controller::set_inputs(const from_headset::inputs & inputs, const clock_offset & clock_offset)
 {
 	std::lock_guard lock{mutex};

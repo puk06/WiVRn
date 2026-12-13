@@ -33,7 +33,38 @@ WiVRn support a wide range of VR devices:
 
 <sup>A Linux client does exist, only for debugging. It has no audio or hardware decoding.</sup>
 
-# VIVE Ultimate Tracker support (fork addition)
+# Tracker Hub support (fork addition)
+
+This fork adds a generic external tracker source for
+[Tracker Hub](https://github.com/puk06/tracker-hub). Tracker Hub owns tracker
+backends, calibration groups, roles, and enable/power state. WiVRn only
+exposes a fixed pool of generic tracker slots and forwards HMD/controller
+reference poses, so it contains no VUT-specific tracker code on this path.
+
+Configuration:
+
+- `tracker-slots`: number of fixed generic tracker slots (default `0`).
+- `tracker-hub-socket`: Tracker Hub consumer socket. Empty selects
+  `$XDG_RUNTIME_DIR/tracker-hub/consumer.sock`.
+- `tracker-reference-rate`: HMD/controller sampling rate for calibration
+  (default `100` Hz).
+
+The dashboard lists Hub trackers and lets each one be enabled or disabled.
+Start the daemon separately:
+
+```sh
+systemctl --user enable --now tracker-hub.service
+```
+
+See [docs/configuration.md](docs/configuration.md) for the settings. The
+legacy VUT integration below is kept during the migration; prefer
+`tracker-slots` with the Tracker Hub VUT backend.
+
+# VIVE Ultimate Tracker support (legacy fork addition)
+
+> **Deprecated.** Use the Tracker Hub integration above. This path is kept
+> during the migration and will be removed once the Tracker Hub VUT backend
+> is available.
 
 This fork adds VIVE Ultimate Tracker support to WiVRn. Trackers appear as
 generic OpenXR/OpenVR trackers, so they can be used for full-body tracking in

@@ -430,7 +430,15 @@ Kirigami.ApplicationWindow {
                         }
 
                         Controls.Label {
-                            text: modelData.connected ? i18n("Connected") : i18n("Not connected")
+                            text: {
+                                let parts = [];
+                                parts.push(modelData.connected ? i18n("Connected") : i18n("Not connected"));
+                                if (modelData.role && modelData.role !== "none")
+                                    parts.push(modelData.role);
+                                if (modelData.battery !== undefined && modelData.battery >= 0)
+                                    parts.push(modelData.battery + "%");
+                                return parts.join(" · ");
+                            }
                             opacity: 0.7
                         }
 

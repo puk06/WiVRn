@@ -53,9 +53,13 @@ struct tracker_info
 	std::string id;
 	std::string name;
 	std::string serial;
+	std::string source;
+	std::string role;
+	std::string group;
 	bool connected;
 	bool enabled;
 	bool controllable;
+	int battery = -1;
 };
 
 struct trackers_changed

@@ -571,9 +571,13 @@ gboolean control_received(gint fd, GIOCondition condition, gpointer user_data)
 				                           {"id", tracker.id},
 				                           {"name", tracker.name},
 				                           {"serial", tracker.serial},
+				                           {"source", tracker.source},
+				                           {"role", tracker.role},
+				                           {"group", tracker.group},
 				                           {"connected", tracker.connected},
 				                           {"enabled", tracker.enabled},
 				                           {"controllable", tracker.controllable},
+				                           {"battery", tracker.battery},
 				                   });
 			                   }
 			                   auto json = trackers.dump();

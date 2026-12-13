@@ -43,6 +43,7 @@
 #include "wivrn_ipc.h"
 #include "wivrn_packets.h"
 #include "wivrn_vut_tracker.h"
+#include "tracker_hub_source.h"
 #include "xr/to_string.h"
 
 #include "b_body_tracker.h"
@@ -60,12 +61,14 @@
 #include <array>
 #include <chrono>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <magic_enum.hpp>
 #include <multi/comp_multi_interface.h>
 #include <nlohmann/json.hpp>
 #include <stdexcept>
 #include <string.h>
+#include <unistd.h>
 #include <utility>
 #include <vulkan/vulkan.h>
 
@@ -87,6 +90,26 @@ bool is_forced_extension(const char * ext_name)
 		return false;
 	return strstr(val, ext_name);
 }
+
+namespace
+{
+std::string tracker_hub_socket_path(const std::string & configured)
+{
+	if (not configured.empty())
+		return configured;
+
+	if (const char * env = std::getenv("WIVRN_TRACKER_HUB_SOCKET"); env and *env)
+		return env;
+
+	if (const char * runtime = std::getenv("XDG_RUNTIME_DIR"); runtime and *runtime)
+		return (std::filesystem::path(runtime) / "tracker-hub" / "consumer.sock").string();
+
+	return (std::filesystem::path(std::filesystem::temp_directory_path()) /
+	        ("tracker-hub-" + std::to_string(getuid())) /
+	        "consumer.sock")
+	        .string();
+}
+} // namespace
 
 wivrn::wivrn_session::wivrn_session(std::unique_ptr<wivrn_connection> connection, b_system & system) :
         xrt_system_devices{
@@ -296,6 +319,44 @@ wivrn::wivrn_session::wivrn_session(std::unique_ptr<wivrn_connection> connection
 		        [this] { send_tracker_state(); });
 	}
 
+	int tracker_slots = conf.tracker_slots;
+	if (const char * env = std::getenv("WIVRN_TRACKER_SLOTS"))
+		tracker_slots = std::atoi(env);
+	tracker_slots = std::clamp(tracker_slots, 0, 16);
+
+	if (tracker_slots > 0)
+	{
+		if (tracker_slots + int(static_xdev_count) > int(std::size(static_xdevs)))
+		{
+			U_LOG_W("Too many Tracker Hub slots: %d, only %lu will be active",
+			        tracker_slots,
+			        std::size(static_xdevs) - static_xdev_count);
+			tracker_slots = std::size(static_xdevs) - static_xdev_count;
+		}
+
+		auto tracker_hub_socket = tracker_hub_socket_path(conf.tracker_hub_socket);
+
+		int tracker_reference_rate = conf.tracker_reference_rate;
+		if (const char * env = std::getenv("WIVRN_TRACKER_REFERENCE_RATE"))
+			tracker_reference_rate = std::atoi(env);
+		tracker_reference_rate = std::clamp(tracker_reference_rate, 10, 1000);
+
+		U_LOG_I("Creating %d Tracker Hub slots (socket %s, reference %d Hz)",
+		        tracker_slots,
+		        tracker_hub_socket.c_str(),
+		        tracker_reference_rate);
+
+		tracker_hub = std::make_unique<tracker_hub_source>(
+		        std::move(tracker_hub_socket),
+		        tracker_slots,
+		        tracker_reference_rate,
+		        static_cast<xrt_device &>(hmd).tracking_origin,
+		        [this] { send_tracker_state(); });
+
+		for (auto * slot: tracker_hub->slots())
+			static_xdevs[static_xdev_count++] = slot;
+	}
+
 #if WIVRN_FEATURE_SOLARXR
 	uint32_t num_devs = solarxr_device_create_xdevs(static_cast<xrt_device>(hmd).tracking_origin, &static_xdevs[static_xdev_count], ARRAY_SIZE(static_xdevs) - static_xdev_count);
 	if (num_devs != 0)
@@ -337,10 +398,15 @@ wivrn::wivrn_session::wivrn_session(std::unique_ptr<wivrn_connection> connection
 			});
 		}
 	}
+
+	if (tracker_hub)
+		tracker_hub->start();
 }
 
 wivrn_session::~wivrn_session()
 {
+	if (tracker_hub)
+		tracker_hub->stop();
 	vut_source.reset();
 
 	if (wivrn_ipc_socket_monado)
@@ -433,13 +499,32 @@ void wivrn_session::apply_vut_calibration()
 	}
 }
 
+void wivrn_session::send_tracker_hub_reference()
+{
+	if (not tracker_hub)
+		return;
+
+	const auto time_ns = os_monotonic_get_ns();
+
+	xrt_space_relation hmd_relation = XRT_SPACE_RELATION_ZERO;
+	xrt_device_get_tracked_pose(&hmd, XRT_INPUT_GENERIC_HEAD_POSE, time_ns, &hmd_relation);
+
+	xrt_space_relation left_relation = XRT_SPACE_RELATION_ZERO;
+	xrt_device_get_tracked_pose(&left_controller, left_controller.grip_pose_input(), time_ns, &left_relation);
+
+	xrt_space_relation right_relation = XRT_SPACE_RELATION_ZERO;
+	xrt_device_get_tracked_pose(&right_controller, right_controller.grip_pose_input(), time_ns, &right_relation);
+
+	tracker_hub->send_reference_frame(time_ns, hmd_relation, left_relation, right_relation);
+}
+
 void wivrn_session::send_tracker_state()
 {
 	if (not wivrn_ipc_socket_monado)
 		return;
 
 	std::vector<from_monado::tracker_info> trackers;
-	trackers.reserve(vut_trackers.size() + generic_trackers.size());
+	trackers.reserve(vut_trackers.size() + generic_trackers.size() + (tracker_hub ? tracker_hub->slots().size() : 0));
 
 	for (size_t i = 0; i < vut_trackers.size(); ++i)
 	{
@@ -467,6 +552,12 @@ void wivrn_session::send_tracker_state()
 		});
 	}
 
+	if (tracker_hub)
+	{
+		auto hub_trackers = tracker_hub->list();
+		trackers.insert(trackers.end(), hub_trackers.begin(), hub_trackers.end());
+	}
+
 	try
 	{
 		wivrn_ipc_socket_monado->send(from_monado::trackers_changed{std::move(trackers)});
@@ -479,6 +570,16 @@ void wivrn_session::send_tracker_state()
 
 void wivrn_session::set_tracker_enabled(const std::string & id, bool enabled)
 {
+	if (id.starts_with("hub:"))
+	{
+		if (tracker_hub)
+		{
+			tracker_hub->set_enabled(id.substr(4), enabled);
+			send_tracker_state();
+		}
+		return;
+	}
+
 	for (size_t i = 0; i < vut_trackers.size(); ++i)
 	{
 		if (id == "vut:" + std::to_string(i))
@@ -1326,11 +1427,13 @@ void wivrn_session::run_worker(std::stop_token stop)
 	{
 		try
 		{
+			auto next_tracker_hub = tracker_hub ? tracker_hub->next_reference_deadline() : std::chrono::steady_clock::time_point::max();
 			std::this_thread::sleep_until(std::min(
 			        {
 			                refresh.next,
 			                control.next,
 			                offset_est.next(),
+			                next_tracker_hub,
 			        }));
 			auto now = std::chrono::steady_clock::now();
 			offset_est.request_sample(now, *connection);
@@ -1351,6 +1454,8 @@ void wivrn_session::run_worker(std::stop_token stop)
 				if (do_control)
 					control.resolve(compositor.get_frame_duration(), tracking_latency);
 			}
+			if (tracker_hub and now >= tracker_hub->next_reference_deadline())
+				send_tracker_hub_reference();
 			poll_session_loss();
 		}
 		catch (const std::exception & e)

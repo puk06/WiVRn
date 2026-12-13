@@ -138,6 +138,10 @@ if (WIVRN_BUILD_SERVER)
 			driver/wivrn_generic_tracker.cpp
 			driver/wivrn_vut_tracker.cpp
 			driver/vut_ipc.cpp
+			driver/tracker_hub_protocol.cpp
+			driver/tracker_hub_client.cpp
+			driver/wivrn_external_tracker.cpp
+			driver/tracker_hub_source.cpp
 			driver/wivrn_uinput.cpp
 			driver/wivrn_session.cpp
 			driver/wivrn_connection.cpp

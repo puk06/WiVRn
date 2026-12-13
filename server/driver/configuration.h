@@ -63,6 +63,12 @@ struct configuration
 	// Number of VIVE Ultimate Tracker slots to expose. 0 disables the feature.
 	int vut_trackers = 0;
 	std::string vut_socket = "/tmp/vive_tracker.sock";
+	// Number of Tracker Hub slots to expose. 0 disables the feature.
+	int tracker_slots = 0;
+	// Empty means $XDG_RUNTIME_DIR/tracker-hub/consumer.sock.
+	std::string tracker_hub_socket;
+	// HMD/controller reference sampling rate for calibration.
+	int tracker_reference_rate = 100;
 	bool tcp_only = false;
 	int port = wivrn::default_port;
 	std::string hostname = wivrn::hostname();
