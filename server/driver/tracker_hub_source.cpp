@@ -223,10 +223,13 @@ void tracker_hub_source::tracker_hub_tracker_pose(const tracker_hub::tracker_pos
 
 void tracker_hub_source::tracker_hub_calibration_status(const nlohmann::json & value)
 {
-	U_LOG_I("Tracker Hub calibration %s: %s (%.0f%%)",
+	U_LOG_I("Tracker Hub calibration %s: %s (%.0f%%, %.2f cm, %.1f deg) %s",
 	        value.value("group", "").c_str(),
 	        value.value("state", "").c_str(),
-	        value.value("progress", 0.0f) * 100.0f);
+	        value.value("progress", 0.0f) * 100.0f,
+	        value.value("deviation_m", 0.0f) * 100.0f,
+	        value.value("deviation_deg", 0.0f),
+	        value.value("message", "").c_str());
 }
 
 void tracker_hub_source::mark_all_disconnected()
