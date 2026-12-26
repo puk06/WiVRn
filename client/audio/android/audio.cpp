@@ -26,10 +26,12 @@
 
 #include "spdlog/spdlog.h"
 #include <aaudio/AAudio.h>
+#include <chrono>
 
 void wivrn::android::audio::exit()
 {
 	exiting = true;
+	std::lock_guard lock(mutex);
 	if (speaker)
 	{
 		speaker_stop_ack.wait(false);
@@ -146,7 +148,7 @@ int32_t wivrn::android::audio::microphone_data_cb(AAudioStream * stream, void * 
 	return AAUDIO_CALLBACK_RESULT_CONTINUE;
 }
 
-void wivrn::android::audio::build_microphone(AAudioStreamBuilder * builder, int32_t sample_rate, int32_t num_channels)
+bool wivrn::android::audio::build_microphone(AAudioStreamBuilder * builder, int32_t sample_rate, int32_t num_channels)
 {
 	AAudioStreamBuilder_setDirection(builder, AAUDIO_DIRECTION_INPUT);
 	AAudioStreamBuilder_setSampleRate(builder, sample_rate);
@@ -162,14 +164,23 @@ void wivrn::android::audio::build_microphone(AAudioStreamBuilder * builder, int3
 	AAudioStreamBuilder_setDataCallback(builder, &microphone_data_cb, this);
 	AAudioStreamBuilder_setErrorCallback(builder, &microphone_error_cb, this);
 
-	aaudio_result_t result = AAudioStreamBuilder_openStream(builder, &microphone);
+	AAudioStream * stream = nullptr;
+	aaudio_result_t result = AAudioStreamBuilder_openStream(builder, &stream);
 	if (result != AAUDIO_OK)
+	{
 		spdlog::error("Cannot create input stream: {}", AAudio_convertResultToText(result));
+		microphone = nullptr;
+		mic_running = false;
+		return false;
+	}
+
+	microphone = stream;
 	mic_running = false;
 	// Microphone is started manually by a tracking_control packet
+	return true;
 }
 
-void wivrn::android::audio::build_speaker(AAudioStreamBuilder * builder, int32_t sample_rate, int32_t num_channels)
+bool wivrn::android::audio::build_speaker(AAudioStreamBuilder * builder, int32_t sample_rate, int32_t num_channels)
 {
 	AAudioStreamBuilder_setDirection(builder, AAUDIO_DIRECTION_OUTPUT);
 	AAudioStreamBuilder_setSampleRate(builder, sample_rate);
@@ -181,53 +192,113 @@ void wivrn::android::audio::build_speaker(AAudioStreamBuilder * builder, int32_t
 	AAudioStreamBuilder_setDataCallback(builder, &speaker_data_cb, this);
 	AAudioStreamBuilder_setErrorCallback(builder, &speaker_error_cb, this);
 
-	aaudio_result_t result = AAudioStreamBuilder_openStream(builder, &speaker);
+	AAudioStream * stream = nullptr;
+	aaudio_result_t result = AAudioStreamBuilder_openStream(builder, &stream);
 	if (result != AAUDIO_OK)
-		spdlog::error("Cannot create output stream: {}", AAudio_convertResultToText(result));
-
-	AAudioStream_requestStart(speaker);
-	if (result == AAUDIO_OK)
-		spdlog::info("Speaker stream started");
-	else
 	{
-		AAudioStream_close(speaker);
-		spdlog::warn("Speaker stream failed to start: {}", AAudio_convertResultToText(result));
+		speaker = nullptr;
+		spdlog::error("Cannot create output stream: {}", AAudio_convertResultToText(result));
+		return false;
 	}
+	speaker = stream;
+
+	result = AAudioStream_requestStart(speaker);
+	if (result == AAUDIO_OK)
+	{
+		spdlog::info("Speaker stream started");
+		return true;
+	}
+
+	spdlog::warn("Speaker stream failed to start: {}", AAudio_convertResultToText(result));
+	AAudioStream_close(speaker);
+	speaker = nullptr;
+	return false;
 }
 
 void wivrn::android::audio::recreate_stream(AAudioStreamStruct * stream)
 {
 	if (exiting)
 		return;
-	std::unique_lock lock(mutex);
+
+	std::lock_guard recreate_lock(recreate_mutex);
+
+	{
+		std::lock_guard lock(mutex);
+		if (stream != speaker and stream != microphone)
+		{
+			spdlog::warn("Ignoring error from an obsolete stream");
+			return;
+		}
+	}
 
 	if (recreate_thread.joinable())
-	{
-		assert(recreate_thread.get_id() != std::this_thread::get_id());
 		recreate_thread.join();
-	}
+
+	std::lock_guard lock(mutex);
+	if (exiting)
+		return;
+
+	bool is_speaker = stream == speaker;
+	if (not is_speaker and stream != microphone)
+		return;
 
 	recreate_thread = utils::named_thread("recreate_audio", [=, this]() {
 		std::unique_lock lock(mutex);
 		size_t num_channels = AAudioStream_getChannelCount(stream);
 		size_t sample_rate = AAudioStream_getSampleRate(stream);
 
+		if (is_speaker)
+			speaker = nullptr;
+		else
+			microphone = nullptr;
+
 		AAudioStream_requestStop(stream);
 		AAudioStream_close(stream);
 
-		AAudioStreamBuilder * builder;
-		aaudio_result_t result = AAudio_createStreamBuilder(&builder);
-		if (result != AAUDIO_OK)
-			spdlog::error("Cannot create stream builder: {}", AAudio_convertResultToText(result));
+		constexpr int max_attempts = 20;
+		for (int attempt = 1; attempt <= max_attempts; ++attempt)
+		{
+			if (exiting)
+				return;
 
-		if (stream == speaker)
-			build_speaker(builder, sample_rate, num_channels);
-		else if (stream == microphone)
-			build_microphone(builder, sample_rate, num_channels);
-		else
-			spdlog::error("Stream to recreate is neither speaker, not microphone!");
+			if (attempt > 1)
+			{
+				lock.unlock();
+				std::this_thread::sleep_for(std::chrono::milliseconds(100));
+				lock.lock();
+				if (exiting)
+					return;
+			}
 
-		AAudioStreamBuilder_delete(builder);
+			AAudioStreamBuilder * builder = nullptr;
+			aaudio_result_t result = AAudio_createStreamBuilder(&builder);
+			if (result != AAUDIO_OK)
+			{
+				spdlog::error("Cannot create stream builder: {}", AAudio_convertResultToText(result));
+				continue;
+			}
+
+			bool ok;
+			if (is_speaker)
+				ok = build_speaker(builder, sample_rate, num_channels);
+			else
+				ok = build_microphone(builder, sample_rate, num_channels);
+
+			AAudioStreamBuilder_delete(builder);
+
+			if (ok)
+				return;
+
+			if (attempt < max_attempts)
+				spdlog::warn("Cannot recreate {} stream, retrying ({}/{})",
+				             is_speaker ? "speaker" : "microphone",
+				             attempt,
+				             max_attempts);
+		}
+
+		spdlog::error("Cannot recreate {} stream after {} attempts",
+		              is_speaker ? "speaker" : "microphone",
+		              max_attempts);
 	});
 }
 
@@ -269,15 +340,20 @@ wivrn::android::audio::~audio()
 {
 	exit();
 
-	for (auto stream: {speaker, microphone})
+	{
+		std::lock_guard recreate_lock(recreate_mutex);
+		if (recreate_thread.joinable())
+			recreate_thread.join();
+	}
+
+	std::unique_lock lock(mutex);
+	for (auto stream : {speaker, microphone})
 	{
 		if (stream)
 			AAudioStream_close(stream);
 	}
-
-	std::unique_lock lock(mutex);
-	if (recreate_thread.joinable())
-		recreate_thread.join();
+	speaker = nullptr;
+	microphone = nullptr;
 }
 
 void wivrn::android::audio::operator()(wivrn::audio_data && data)
@@ -289,16 +365,31 @@ void wivrn::android::audio::operator()(wivrn::audio_data && data)
 
 void wivrn::android::audio::set_mic_state(bool running)
 {
+	std::lock_guard lock(mutex);
 	if (not microphone)
+	{
+		mic_running = false;
 		return;
+	}
 
 	auto old = mic_running.exchange(running);
 	if (old == running)
 		return;
+
+	aaudio_result_t result;
 	if (running)
-		AAudioStream_requestStart(microphone);
+		result = AAudioStream_requestStart(microphone);
 	else
-		AAudioStream_requestStop(microphone);
+		result = AAudioStream_requestStop(microphone);
+
+	if (result != AAUDIO_OK)
+	{
+		spdlog::warn("Cannot {} microphone stream: {}",
+		             running ? "start" : "stop",
+		             AAudio_convertResultToText(result));
+		if (running)
+			mic_running = false;
+	}
 }
 
 void wivrn::android::audio::get_audio_description(wivrn::from_headset::headset_info_packet & info)

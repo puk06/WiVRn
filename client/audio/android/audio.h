@@ -48,8 +48,8 @@ class audio
 	void recreate_stream(AAudioStreamStruct *);
 
 	// must own the mutex to call the method
-	void build_microphone(AAudioStreamBuilderStruct *, int32_t, int32_t);
-	void build_speaker(AAudioStreamBuilderStruct *, int32_t, int32_t);
+	bool build_microphone(AAudioStreamBuilderStruct *, int32_t, int32_t);
+	bool build_speaker(AAudioStreamBuilderStruct *, int32_t, int32_t);
 
 	utils::ring_buffer<wivrn::audio_data, 100> output_buffer;
 	std::atomic<size_t> buffer_size_bytes;
@@ -65,6 +65,7 @@ class audio
 	xr::instance & instance;
 
 	std::mutex mutex;
+	std::mutex recreate_mutex;
 	std::atomic<bool> exiting = false;
 	std::thread recreate_thread;
 
